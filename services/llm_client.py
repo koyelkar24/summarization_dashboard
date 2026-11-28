@@ -25,7 +25,7 @@ def chat_completion(system_prompt: str, user_prompt: str, backend: str = None, j
     backend = (backend or AI_BACKEND).strip().lower()
     if backend == "gemini":
         if not GEMINI_API_KEY or not gemini_client:
-            raise ValueError("GEMINI_API_KEY is missing or invalid in your secrets.toml or .env file.")
+            raise ValueError("GEMINI_API_KEY is missing or invalid in your .env file.")
 
         # Combine system and user prompt for Gemini
         prompt = f"System Instructions:\n{system_prompt}\n\nUser Request:\n{user_prompt}"

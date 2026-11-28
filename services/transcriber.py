@@ -2,21 +2,30 @@
 Transcribes audio to timestamped text using faster-whisper (runs fully
 locally/offline — no API key needed).
 """
-import streamlit as st
-from faster_whisper import WhisperModel
+from __future__ import annotations
 
-from config import WHISPER_MODEL_SIZE, WHISPER_DEVICE, WHISPER_COMPUTE_TYPE
+import threading
+
+from config import WHISPER_COMPUTE_TYPE, WHISPER_DEVICE, WHISPER_MODEL_SIZE
+
+_model = None
+_model_lock = threading.Lock()
 
 
-@st.cache_resource(show_spinner="Loading Whisper model (first run only)…")
-def _get_model() -> WhisperModel:
-    # st.cache_resource keeps this loaded for the whole Streamlit session
-    # instead of reloading the (fairly large) model on every rerun.
-    return WhisperModel(
-        WHISPER_MODEL_SIZE,
-        device=WHISPER_DEVICE,
-        compute_type=WHISPER_COMPUTE_TYPE,
-    )
+def _get_model():
+    """Loads the Whisper model once and keeps it warm for the server process."""
+    global _model
+    if _model is None:
+        with _model_lock:
+            if _model is None:
+                from faster_whisper import WhisperModel
+
+                _model = WhisperModel(
+                    WHISPER_MODEL_SIZE,
+                    device=WHISPER_DEVICE,
+                    compute_type=WHISPER_COMPUTE_TYPE,
+                )
+    return _model
 
 
 def transcribe_audio(audio_path: str, progress_cb=None) -> dict:
@@ -27,6 +36,8 @@ def transcribe_audio(audio_path: str, progress_cb=None) -> dict:
             "segments": [{"start": 0.0, "end": 4.2, "text": "..."}],
             "language": "en"
         }
+
+    ``progress_cb`` receives the number of audio seconds processed so far.
     """
     try:
         model = _get_model()
@@ -35,14 +46,16 @@ def transcribe_audio(audio_path: str, progress_cb=None) -> dict:
         segments = []
         full_text_parts = []
         for seg in segments_iter:
-            segments.append({
-                "start": round(seg.start, 2),
-                "end": round(seg.end, 2),
-                "text": seg.text.strip(),
-            })
+            segments.append(
+                {
+                    "start": round(seg.start, 2),
+                    "end": round(seg.end, 2),
+                    "text": seg.text.strip(),
+                }
+            )
             full_text_parts.append(seg.text.strip())
             if progress_cb:
-                progress_cb(f"Transcribing… {seg.end:.0f}s processed")
+                progress_cb(seg.end)
 
         return {
             "text": " ".join(full_text_parts),
@@ -50,4 +63,4 @@ def transcribe_audio(audio_path: str, progress_cb=None) -> dict:
             "language": info.language,
         }
     except Exception as e:
-        raise Exception(f"Whisper transcription failed: {str(e)}")
+        raise Exception(f"Whisper transcription failed: {str(e)}") from e

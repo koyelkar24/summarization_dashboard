@@ -1,5 +1,5 @@
 """
-Central configuration for J.A.R.V.I.S. Video Summarizer.
+Central configuration for Clipsum, the AI video summarizer.
 Reads environment variables (see .env.example) with sane local defaults.
 """
 import os
@@ -54,7 +54,6 @@ SUMMARY_MODES = {
 }
 
 DEFAULT_SUMMARY_MODE = "medium"
-DEPLOYED_MODE = False  # set to True when deploying to Streamlit Community Cloud
 MAX_VIDEO_DURATION_SECONDS = 25_000
 YOUTUBE_COOKIES_CONTENT = os.getenv("YOUTUBE_COOKIES_CONTENT")
 YOUTUBE_COOKIES_FILE = os.getenv("YOUTUBE_COOKIES_FILE")

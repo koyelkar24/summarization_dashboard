@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Clipsum turns long videos into clear summaries, key moments, chapters, and study material.">
+  <title>Clipsum — Video intelligence</title>
+  <script>
+    try {
+      const savedTheme = localStorage.getItem("clipsum-theme");
+      if (savedTheme === "light") document.documentElement.dataset.theme = "light";
+    } catch (error) { /* storage can be disabled */ }
+  </script>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css?v=4">
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-workspace" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M9 9h12"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.9 5.1L5 10l5.1 1.9L12 17l1.9-5.1L19 10l-5.1-1.9L12 3Z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8Z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-notes" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 6h8M13 12h8M13 18h8"/></symbol>
+    <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></symbol>
+    <symbol id="i-loader" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.56"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-head">
+        <a class="brand" href="#" id="brandHome" aria-label="Clipsum home">
+          <span class="brand-logo">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <defs>
+                <linearGradient id="brandGradient" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#7C9CFF"/><stop offset="1" stop-color="#4FD1C5"/>
+                </linearGradient>
+              </defs>
+              <rect x="2" y="2" width="28" height="28" rx="9" fill="url(#brandGradient)"/>
+              <path d="M12.5 10.2v11.6L22 16l-9.5-5.8Z" fill="#071019"/>
+              <path d="M8.5 8.5h2M21.5 23.5h2" stroke="#071019" stroke-width="1.6" stroke-linecap="round" opacity=".45"/>
+            </svg>
+          </span>
+          <span class="brand-text"><strong>Clipsum</strong><span>clip + summary</span></span>
+        </a>
+        <button class="icon-btn sidebar-close" id="sidebarClose" type="button" aria-label="Close navigation">
+          <svg class="icon"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+
+      <button class="new-analysis-btn" id="newAnalysisBtn" type="button">
+        <svg class="icon"><use href="#i-plus"></use></svg>
+        <span>New analysis</span>
+        <kbd>N</kbd>
+      </button>
+
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="#workspace" class="nav-item active" data-nav="workspace">
+          <svg class="icon"><use href="#i-workspace"></use></svg><span>Workspace</span>
+        </a>
+        <a href="#library" class="nav-item" data-nav="library">
+          <svg class="icon"><use href="#i-library"></use></svg><span>Library</span>
+          <span class="nav-count" id="navCount">0</span>
+        </a>
+        <a href="#study" class="nav-item" data-nav="study">
+          <svg class="icon"><use href="#i-book"></use></svg><span>Study tools</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="section-heading">
+          <span>Recent briefs</span>
+          <button class="icon-btn tiny" id="refreshJobs" type="button" title="Refresh recent briefs" aria-label="Refresh recent briefs">
+            <svg class="icon"><use href="#i-refresh"></use></svg>
+          </button>
+        </div>
+        <div class="recent-list" id="recentList">
+          <div class="recent-empty">No briefs yet. Start your first analysis.</div>
+        </div>
+      </div>
+
+      <div class="sidebar-bottom">
+        <div class="engine-card">
+          <div class="engine-head">
+            <span class="engine-dot" id="engineDot"></span>
+            <span id="engineLabel">Gemini Cloud</span>
+            <button class="icon-btn tiny" id="engineSettings" type="button" title="AI engine settings" aria-label="AI engine settings">
+              <svg class="icon"><use href="#i-settings"></use></svg>
+            </button>
+          </div>
+          <label class="select-wrap">
+            <span class="sr-only">AI engine</span>
+            <select id="backendSelect">
+              <option value="gemini">Gemini Cloud</option>
+              <option value="ollama">Ollama Local</option>
+            </select>
+            <svg class="icon"><use href="#i-chevron-down"></use></svg>
+          </label>
+          <p id="engineHint">Cloud model · fast and accurate</p>
+        </div>
+        <div class="sidebar-utility">
+          <button class="utility-btn" id="themeToggle" type="button">
+            <svg class="icon" id="themeIcon"><use href="#i-moon"></use></svg>
+            <span id="themeLabel">Dark mode</span>
+          </button>
+          <button class="utility-btn" id="settingsBtn" type="button">
+            <svg class="icon"><use href="#i-settings"></use></svg>
+            <span>Settings</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu" id="mobileMenu" type="button" aria-label="Open navigation">
+            <svg class="icon"><use href="#i-menu"></use></svg>
+          </button>
+          <div class="breadcrumb"><span>Workspace</span><span class="crumb-sep">/</span><span id="crumbCurrent">Overview</span></div>
+        </div>
+        <div class="topbar-right">
+          <span class="status-pill" id="apiStatus"><span class="dot"></span><span>Local API</span></span>
+          <button class="avatar" id="avatarBtn" type="button" aria-label="Open settings">C</button>
+        </div>
+      </header>
+
+      <div class="page">
+        <!-- ============================================================
+             DASHBOARD
+             ============================================================ -->
+        <section class="view" id="dashboardView">
+          <div class="page-heading">
+            <div class="heading-copy">
+              <p class="eyebrow">Video intelligence workspace</p>
+              <h1>Turn long videos into <span class="gradient-text">clear briefs.</span></h1>
+              <p class="page-sub">Summaries, key moments, chapters, and study material — generated from any YouTube video or upload.</p>
+            </div>
+            <div class="heading-actions">
+              <button class="btn btn-ghost" id="scrollLibrary" type="button">View library</button>
+              <button class="btn btn-primary" id="focusNew" type="button">
+                <svg class="icon"><use href="#i-plus"></use></svg> New analysis
+              </button>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <article class="stat-card">
+              <div class="stat-icon"><svg class="icon"><use href="#i-film"></use></svg></div>
+              <div class="stat-body"><span class="stat-label">Videos analyzed</span><strong class="stat-value" id="statVideos">0</strong><span class="stat-trend">this session</span></div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon mint"><svg class="icon"><use href="#i-clock"></use></svg></div>
+              <div class="stat-body"><span class="stat-label">Hours analyzed</span><strong class="stat-value" id="statHours">0.0</strong><span class="stat-trend">total runtime</span></div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon amber"><svg class="icon"><use href="#i-sparkles"></use></svg></div>
+              <div class="stat-body"><span class="stat-label">Key moments</span><strong class="stat-value" id="statMoments">0</strong><span class="stat-trend">extracted</span></div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-icon violet"><svg class="icon"><use href="#i-layers"></use></svg></div>
+              <div class="stat-body"><span class="stat-label">Chapters mapped</span><strong class="stat-value" id="statChapters">0</strong><span class="stat-trend">across all briefs</span></div>
+            </article>
+          </div>
+
+          <div class="workspace-grid">
+            <section class="panel composer-panel" id="composer">
+              <div class="panel-head">
+                <div><h2>New analysis</h2><p>Choose a source and Clipsum will build your brief.</p></div>
+                <span class="panel-badge">~2–5 min</span>
+              </div>
+
+              <div class="source-tabs" role="tablist" aria-label="Video source">
+                <button class="source-tab active" type="button" role="tab" aria-selected="true" data-source="url">
+                  <svg class="icon"><use href="#i-link"></use></svg> YouTube URL
+                </button>
+                <button class="source-tab" type="button" role="tab" aria-selected="false" data-source="upload">
+                  <svg class="icon"><use href="#i-upload"></use></svg> Upload file
+                </button>
+              </div>
+
+              <div class="source-pane" id="urlPane">
+                <label class="field-label" for="youtubeUrl">YouTube video URL</label>
+                <div class="url-row">
+                  <div class="input-wrap">
+                    <svg class="icon"><use href="#i-link"></use></svg>
+                    <input id="youtubeUrl" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false">
+                  </div>
+                  <button class="btn btn-primary" id="analyzeUrlBtn" type="button">
+                    Analyze <svg class="icon"><use href="#i-arrow-right"></use></svg>
+                  </button>
+                </div>
+                <div class="sample-row">
+                  <span>Try a sample</span>
+                  <button class="chip" type="button" data-sample="https://www.youtube.com/watch?v=eXdVDhOGqoE">AI Agents Explained</button>
+                  <button class="chip" type="button" data-sample="https://www.youtube.com/watch?v=1bUy-1hGZpI">LangChain Tutorial</button>
+                  <button class="chip" type="button" data-sample="https://www.youtube.com/watch?v=U_P23SqJaDc">Cybersecurity Basics</button>
+                </div>
+              </div>
+
+              <div class="source-pane" id="uploadPane" hidden>
+                <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose a video file">
+                  <input id="fileInput" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo,.mp4,.mov,.webm,.mkv,.avi" hidden>
+                  <div class="dropzone-icon"><svg class="icon"><use href="#i-upload"></use></svg></div>
+                  <strong>Drop your video here</strong>
+                  <span>or click to browse</span>
+                  <small id="uploadHint">MP4, MOV, WebM, MKV, AVI · up to 500 MB</small>
+                </div>
+                <div class="selected-file" id="selectedFile" hidden>
+                  <span class="selected-file-icon"><svg class="icon"><use href="#i-film"></use></svg></span>
+                  <div class="selected-file-copy"><strong id="selectedFileName"></strong><span id="selectedFileMeta"></span></div>
+                  <button class="icon-btn" id="clearFileBtn" type="button" aria-label="Remove selected file"><svg class="icon"><use href="#i-x"></use></svg></button>
+                </div>
+                <button class="btn btn-primary btn-block" id="analyzeUploadBtn" type="button" disabled>
+                  Analyze upload <svg class="icon"><use href="#i-arrow-right"></use></svg>
+                </button>
+              </div>
+
+              <div class="composer-footer">
+                <div class="field">
+                  <span class="field-label">Summary length</span>
+                  <div class="segmented" id="summaryModes" role="group" aria-label="Summary length">
+                    <button type="button" data-mode="short">Short</button>
+                    <button type="button" data-mode="medium" class="active">Medium</button>
+                    <button type="button" data-mode="long">Long</button>
+                  </div>
+                </div>
+                <p class="composer-note">Your files stay local. Only transcript text is sent to the selected AI engine.</p>
+              </div>
+            </section>
+
+            <aside class="side-stack">
+              <section class="panel pipeline-panel">
+                <div class="panel-head"><h2>Analysis pipeline</h2><span class="panel-badge" id="pipelineBadge">Idle</span></div>
+                <ol class="pipeline-steps">
+                  <li><span class="step-index">01</span><div><strong>Source</strong><small>Captions or audio track</small></div></li>
+                  <li><span class="step-index">02</span><div><strong>Transcript</strong><small>YouTube captions or Whisper</small></div></li>
+                  <li><span class="step-index">03</span><div><strong>Insights</strong><small>Summary, moments, chapters</small></div></li>
+                  <li><span class="step-index">04</span><div><strong>Brief</strong><small>Ready to read and export</small></div></li>
+                </ol>
+                <div class="pipeline-note">
+                  <svg class="icon"><use href="#i-clock"></use></svg>
+                  <span>Typical run: 2–5 minutes, depending on video length.</span>
+                </div>
+              </section>
+
+              <section class="panel capability-panel">
+                <div class="panel-head"><h2>What you get</h2></div>
+                <ul class="capability-list">
+                  <li><span class="cap-icon"><svg class="icon"><use href="#i-sparkles"></use></svg></span><div><strong>Structured summary</strong><small>Short, medium, or long</small></div></li>
+                  <li><span class="cap-icon mint"><svg class="icon"><use href="#i-clock"></use></svg></span><div><strong>Key moments</strong><small>Click to jump in the video</small></div></li>
+                  <li><span class="cap-icon amber"><svg class="icon"><use href="#i-layers"></use></svg></span><div><strong>Smart chapters</strong><small>A navigable outline</small></div></li>
+                  <li><span class="cap-icon violet"><svg class="icon"><use href="#i-message"></use></svg></span><div><strong>Chat &amp; study tools</strong><small>Ask questions, revise faster</small></div></li>
+                </ul>
+              </section>
+            </aside>
+          </div>
+
+          <section class="panel library-panel" id="library">
+            <div class="panel-head">
+              <div><h2>Recent briefs</h2><p>Every analysis in this session.</p></div>
+              <button class="btn btn-ghost btn-sm" id="refreshLibrary" type="button">
+                <svg class="icon"><use href="#i-refresh"></use></svg> Refresh
+              </button>
+            </div>
+            <div class="library-list" id="libraryList">
+              <div class="library-empty">
+                <span class="empty-mark"><svg class="icon"><use href="#i-film"></use></svg></span>
+                <strong>No briefs yet</strong>
+                <p>Paste a YouTube link or upload a video to create your first brief.</p>
+              </div>
+            </div>
+          </section>
+        </section>
+
+        <!-- ============================================================
+             PROCESSING
+             ============================================================ -->
+        <section class="view" id="processingView" hidden>
+          <div class="processing-wrap panel">
+            <div class="processing-head">
+              <div class="processing-pulse"><span></span></div>
+              <div class="processing-copy">
+                <p class="eyebrow">Analysis in progress</p>
+                <h1 id="processingTitle">Preparing your video…</h1>
+                <p id="processingMessage">Starting the pipeline.</p>
+              </div>
+              <strong class="processing-percent" id="processingPercent">0%</strong>
+            </div>
+            <div class="progress-track large"><span id="processingBar"></span></div>
+            <ol class="processing-steps" id="processingSteps">
+              <li data-step="source"><span class="step-dot"></span><div><strong>Source</strong><small>Captions or audio</small></div></li>
+              <li data-step="transcribe"><span class="step-dot"></span><div><strong>Transcript</strong><small>Whisper transcription</small></div></li>
+              <li data-step="highlights"><span class="step-dot"></span><div><strong>Key moments</strong><small>Finding the best bits</small></div></li>
+              <li data-step="chapters"><span class="step-dot"></span><div><strong>Chapters</strong><small>Mapping the outline</small></div></li>
+              <li data-step="summary"><span class="step-dot"></span><div><strong>Brief</strong><small>Writing the summary</small></div></li>
+            </ol>
+            <div class="processing-error" id="processingError" hidden>
+              <svg class="icon"><use href="#i-alert"></use></svg>
+              <div><strong>Analysis failed</strong><p id="processingErrorText"></p></div>
+              <button class="btn btn-ghost btn-sm" id="retryBtn" type="button">Back to workspace</button>
+            </div>
+            <p class="processing-note">Keep this tab open — Clipsum will open your brief automatically when it's ready.</p>
+          </div>
+        </section>
+
+        <!-- ============================================================
+             RESULT
+             ============================================================ -->
+        <section class="view" id="resultView" hidden>
+          <div class="result-head">
+            <div class="result-head-left">
+              <button class="btn btn-ghost btn-sm" id="backToDashboard" type="button">
+                <svg class="icon"><use href="#i-arrow-left"></use></svg> Workspace
+              </button>
+              <div class="result-meta-row">
+                <span class="source-badge" id="resultSource">YouTube</span>
+                <span class="dot-sep"></span>
+                <span id="resultChannel">Channel</span>
+                <span class="dot-sep"></span>
+                <span id="resultDuration">0:00</span>
+                <span class="dot-sep"></span>
+                <span id="resultDate">Today</span>
+              </div>
+              <h1 id="resultTitle">Video title</h1>
+            </div>
+            <div class="result-actions">
+              <button class="btn btn-ghost" id="copySummaryBtn" type="button">
+                <svg class="icon"><use href="#i-copy"></use></svg> Copy
+              </button>
+              <a class="btn btn-ghost" id="exportTxtBtn" href="#">
+                <svg class="icon"><use href="#i-file"></use></svg> TXT
+              </a>
+              <a class="btn btn-primary" id="exportPdfBtn" href="#">
+                <svg class="icon"><use href="#i-download"></use></svg> Export PDF
+              </a>
+            </div>
+          </div>
+
+          <div class="result-grid">
+            <div class="result-main">
+              <section class="panel video-panel">
+                <div class="video-frame" id="videoFrame"></div>
+                <div class="video-meta">
+                  <div>
+                    <h2 id="videoTitle">Video title</h2>
+                    <p id="videoMeta">Channel · duration · source</p>
+                  </div>
+                  <div class="video-stats">
+                    <span id="videoHighlightsCount">0 key moments</span>
+                    <span id="videoChaptersCount">0 chapters</span>
+                  </div>
+                </div>
+              </section>
+
+              <section class="panel summary-panel">
+                <div class="panel-head">
+                  <div><h2>AI brief</h2><p id="summaryModeLabel">Medium summary</p></div>
+                  <span class="badge-accent"><svg class="icon"><use href="#i-sparkles"></use></svg> AI generated</span>
+                </div>
+                <div class="prose" id="summaryContent"></div>
+              </section>
+            </div>
+
+            <aside class="result-side">
+              <section class="panel moments-panel">
+                <div class="panel-head"><h2>Key moments</h2><span class="panel-badge" id="momentsBadge">0</span></div>
+                <div class="timeline" id="highlightsList"></div>
+              </section>
+
+              <section class="panel chapters-panel">
+                <div class="panel-head"><h2>Chapters</h2><span class="panel-badge" id="chaptersBadge">0</span></div>
+                <div class="chapter-list" id="chaptersList"></div>
+              </section>
+            </aside>
+          </div>
+
+          <section class="panel tools-panel">
+            <div class="tool-tabs" role="tablist" aria-label="Video tools">
+              <button class="tool-tab active" type="button" role="tab" aria-selected="true" data-tab="transcript">Transcript</button>
+              <button class="tool-tab" type="button" role="tab" aria-selected="false" data-tab="ask">Ask the video</button>
+              <button class="tool-tab" type="button" role="tab" aria-selected="false" data-tab="study">Study tools</button>
+            </div>
+
+            <div class="tool-pane active" id="transcriptPane">
+              <div class="tool-toolbar">
+                <div class="input-wrap search">
+                  <svg class="icon"><use href="#i-search"></use></svg>
+                  <input id="transcriptSearch" type="search" placeholder="Search transcript…" autocomplete="off">
+                </div>
+                <button class="btn btn-ghost btn-sm" id="copyTranscriptBtn" type="button">
+                  <svg class="icon"><use href="#i-copy"></use></svg> Copy transcript
+                </button>
+              </div>
+              <div class="transcript-list" id="transcriptList"></div>
+            </div>
+
+            <div class="tool-pane" id="askPane">
+              <div class="chat-layout">
+                <div class="chat-thread" id="chatThread">
+                  <div class="chat-empty">
+                    <span class="empty-mark"><svg class="icon"><use href="#i-message"></use></svg></span>
+                    <strong>Ask anything about this video</strong>
+                    <p>Answers are grounded in the transcript, so you can check the source.</p>
+                  </div>
+                </div>
+                <div class="chat-suggestions" id="chatSuggestions">
+                  <button class="chip" type="button">What is this video about?</button>
+                  <button class="chip" type="button">Summarize in 5 points</button>
+                  <button class="chip" type="button">What are the key takeaways?</button>
+                </div>
+                <form class="chat-composer" id="chatForm">
+                  <input id="chatInput" placeholder="Ask anything about this video…" autocomplete="off" aria-label="Ask a question about the video">
+                  <button class="btn btn-primary" id="chatSendBtn" type="submit">
+                    <svg class="icon"><use href="#i-send"></use></svg> Send
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <div class="tool-pane" id="studyPane">
+              <div class="study-grid">
+                <button class="study-card" type="button" data-study="exam-notes">
+                  <span class="study-icon"><svg class="icon"><use href="#i-notes"></use></svg></span>
+                  <strong>Exam notes</strong><small>Structured revision notes</small>
+                </button>
+                <button class="study-card" type="button" data-study="viva-questions">
+                  <span class="study-icon mint"><svg class="icon"><use href="#i-help"></use></svg></span>
+                  <strong>Viva questions</strong><small>Questions with model answers</small>
+                </button>
+                <button class="study-card" type="button" data-study="mcq">
+                  <span class="study-icon amber"><svg class="icon"><use href="#i-list"></use></svg></span>
+                  <strong>MCQ practice</strong><small>Test yourself with instant feedback</small>
+                </button>
+                <button class="study-card" type="button" data-study="flashcards">
+                  <span class="study-icon violet"><svg class="icon"><use href="#i-cards"></use></svg></span>
+                  <strong>Flashcards</strong><small>Flip cards for quick recall</small>
+                </button>
+              </div>
+              <div class="study-output" id="studyOutput">
+                <div class="study-empty">
+                  <span class="empty-mark"><svg class="icon"><use href="#i-book"></use></svg></span>
+                  <strong>Choose a study tool</strong>
+                  <p>Clipsum will turn this video into revision material.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <dialog class="settings-dialog" id="settingsDialog">
+    <div class="dialog-head">
+      <div><h2>Settings</h2><p>Preferences for this browser session.</p></div>
+      <button class="icon-btn" id="closeSettings" type="button" aria-label="Close settings"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="dialog-body">
+      <div class="settings-group">
+        <label class="field-label" for="settingsBackend">AI engine</label>
+        <label class="select-wrap dialog-select">
+          <select id="settingsBackend">
+            <option value="gemini">Gemini Cloud</option>
+            <option value="ollama">Ollama Local</option>
+          </select>
+          <svg class="icon"><use href="#i-chevron-down"></use></svg>
+        </label>
+        <p class="settings-help">Cloud is faster; local keeps transcripts on your machine.</p>
+      </div>
+      <div class="settings-group">
+        <span class="field-label">Default summary length</span>
+        <div class="segmented" id="settingsModes" role="group" aria-label="Default summary length">
+          <button type="button" data-mode="short">Short</button>
+          <button type="button" data-mode="medium" class="active">Medium</button>
+          <button type="button" data-mode="long">Long</button>
+        </div>
+      </div>
+      <div class="settings-group">
+        <span class="field-label">Appearance</span>
+        <div class="appearance-row">
+          <button class="appearance-btn active" type="button" data-theme-choice="dark"><svg class="icon"><use href="#i-moon"></use></svg> Dark</button>
+          <button class="appearance-btn" type="button" data-theme-choice="light"><svg class="icon"><use href="#i-sun"></use></svg> Light</button>
+        </div>
+      </div>
+      <div class="settings-info">
+        <div><span>Model</span><strong id="settingsModel">Gemini</strong></div>
+        <div><span>Upload limit</span><strong id="settingsUpload">500 MB</strong></div>
+        <div><span>Video limit</span><strong id="settingsDuration">416 min</strong></div>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <p>Clipsum <span>v2.0</span> · clip + summary</p>
+      <button class="btn btn-primary btn-sm" id="doneSettings" type="button">Done</button>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js?v=4" defer></script>
+</body>
+</html>

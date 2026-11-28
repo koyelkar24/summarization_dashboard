@@ -115,7 +115,7 @@ def _cookiefile_path():
     """Returns a cookie file path configured through secrets or the environment."""
     if YOUTUBE_COOKIES_CONTENT:
         handle = tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", suffix="_jarvis_yt_cookies.txt", delete=False
+            mode="w", encoding="utf-8", suffix="_clipsum_yt_cookies.txt", delete=False
         )
         with handle:
             handle.write(YOUTUBE_COOKIES_CONTENT)
