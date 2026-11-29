@@ -320,6 +320,15 @@ function setTheme(theme, persist = true) {
     const label = $("#themeLabel");
     if (label) label.textContent = state.theme === "dark" ? "Dark mode" : "Light mode";
   }
+  const topIcon = $("#themeIconTop use");
+  if (topIcon) topIcon.setAttribute("href", state.theme === "dark" ? "#i-sun" : "#i-moon");
+  const topToggle = $("#themeToggleTop");
+  if (topToggle) {
+    const nextLabel = state.theme === "dark" ? "Switch to light view" : "Switch to dark view";
+    topToggle.setAttribute("aria-label", nextLabel);
+    topToggle.setAttribute("title", nextLabel);
+    topToggle.setAttribute("aria-pressed", String(state.theme === "light"));
+  }
   $$(".appearance-btn").forEach((button) => {
     button.classList.toggle("active", button.dataset.themeChoice === state.theme);
   });
@@ -1416,6 +1425,7 @@ function bindEvents() {
   $("#backendSelect")?.addEventListener("change", (event) => setBackend(event.target.value));
   $("#settingsBackend")?.addEventListener("change", (event) => setBackend(event.target.value));
   $("#themeToggle")?.addEventListener("click", () => setTheme(state.theme === "dark" ? "light" : "dark"));
+  $("#themeToggleTop")?.addEventListener("click", () => setTheme(state.theme === "dark" ? "light" : "dark"));
   $$(".appearance-btn").forEach((button) => {
     button.addEventListener("click", () => setTheme(button.dataset.themeChoice));
   });

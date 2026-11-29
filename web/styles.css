@@ -402,6 +402,9 @@ html[data-theme="light"] .sidebar {
 }
 html[data-theme="light"] .topbar { background: rgba(244, 246, 251, 0.82); }
 
+.topbar-theme { border-color: var(--line); }
+.topbar-theme .icon { width: 16px; height: 16px; }
+
 .topbar-left, .topbar-right { display: flex; align-items: center; gap: 12px; }
 .breadcrumb { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; font-weight: 500; }
 .crumb-sep { color: var(--faint); }
