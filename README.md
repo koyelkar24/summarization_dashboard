@@ -35,7 +35,8 @@ backend.
 app.py                  FastAPI app, API routes, static frontend host
 config.py               Environment-backed configuration
 web/
-  index.html            Dashboard shell
+  landing.html          Marketing landing page (served at /)
+  index.html            Dashboard shell (served at /app)
   styles.css            Design system and responsive layout
   app.js                Client-side app logic
   favicon.svg
@@ -88,7 +89,8 @@ Start Clipsum:
 python app.py
 ```
 
-Open <http://127.0.0.1:8000>.
+Open <http://127.0.0.1:8000> for the landing page; the workspace itself is at
+<http://127.0.0.1:8000/app>.
 
 For development with automatic reload:
 

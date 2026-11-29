@@ -105,6 +105,11 @@ def _video_extension(filename: str | None) -> str:
 # Frontend
 # =============================================================================
 @app.get("/", include_in_schema=False)
+def landing() -> FileResponse:
+    return FileResponse(WEB_DIR / "landing.html")
+
+
+@app.get("/app", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(WEB_DIR / "index.html")
 
