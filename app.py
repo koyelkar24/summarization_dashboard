@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import accounts
 from config import (
     AI_BACKEND,
     ALLOWED_VIDEO_EXTENSIONS,
@@ -62,7 +63,9 @@ SESSION_TTL_SECONDS = max(1, SESSION_TTL_HOURS) * 3600
 # stylesheet/scripts and the health probe.
 PUBLIC_PATHS = {
     "/login",
+    "/signup",
     "/api/login",
+    "/api/signup",
     "/api/logout",
     "/api/session",
     "/api/health",
@@ -74,6 +77,12 @@ PUBLIC_PATHS = {
 MAX_LOGIN_ATTEMPTS = 8
 LOGIN_WINDOW_SECONDS = 300
 _failed_logins: dict[str, list[float]] = {}
+
+# The .env account is created on the very first run so the app is never locked.
+try:
+    accounts.seed_default_account(LOGIN_USERNAME, LOGIN_PASSWORD)
+except OSError as exc:  # read-only folder — the store will be created on signup
+    print(f"Could not prepare the local account store: {exc}")
 
 
 def _sign(value: str) -> str:
@@ -100,8 +109,6 @@ def _session_user(request: Request) -> Optional[str]:
         return None
     if time.time() - issued_at > SESSION_TTL_SECONDS:
         return None
-    if not hmac.compare_digest(username.encode(), LOGIN_USERNAME.encode()):
-        return None
     return username
 
 
@@ -126,6 +133,11 @@ async def require_login(request: Request, call_next):
 # =============================================================================
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class SignupRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
 
 
@@ -203,6 +215,27 @@ def login_page(request: Request):
     return FileResponse(WEB_DIR / "login.html")
 
 
+@app.get("/signup", include_in_schema=False)
+def signup_page(request: Request):
+    if _session_user(request) is not None:
+        return RedirectResponse("/", status_code=303)
+    return FileResponse(WEB_DIR / "signup.html")
+
+
+@app.post("/api/signup", status_code=201)
+def signup(payload: SignupRequest) -> JSONResponse:
+    try:
+        user = accounts.create_user(payload.username, payload.password)
+    except accounts.AccountError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Could not save the account: {exc}",
+        ) from exc
+    return JSONResponse({"user": user, "created": True}, status_code=201)
+
+
 @app.post("/api/login")
 def login(payload: LoginRequest, request: Request) -> JSONResponse:
     client = request.client.host if request.client else "local"
@@ -214,18 +247,17 @@ def login(payload: LoginRequest, request: Request) -> JSONResponse:
             detail="Too many sign-in attempts. Wait a few minutes and try again.",
         )
 
-    user_ok = hmac.compare_digest(payload.username.strip().encode(), LOGIN_USERNAME.encode())
-    pass_ok = hmac.compare_digest(payload.password.encode(), LOGIN_PASSWORD.encode())
-    if not (user_ok and pass_ok):
+    account = accounts.authenticate(payload.username, payload.password)
+    if account is None:
         attempts.append(now)
         _failed_logins[client] = attempts
         raise HTTPException(status_code=401, detail="Incorrect username or password.")
 
     _failed_logins.pop(client, None)
-    response = JSONResponse({"user": LOGIN_USERNAME})
+    response = JSONResponse({"user": account})
     response.set_cookie(
         SESSION_COOKIE,
-        _issue_session(LOGIN_USERNAME),
+        _issue_session(account),
         max_age=SESSION_TTL_SECONDS,
         httponly=True,
         samesite="lax",

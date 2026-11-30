@@ -1812,6 +1812,24 @@ html[data-theme="light"] .auth-card { background: var(--panel); }
 .auth-note { margin-top: 18px; color: var(--faint); font-size: 10px; line-height: 1.6; text-align: center; }
 .auth-note code { color: var(--muted); }
 
+.auth-success {
+  margin-top: 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--success);
+  font-size: 11px;
+  line-height: 1.5;
+  animation: fadeIn 0.2s ease both;
+}
+
+.auth-switch { margin-top: 16px; color: var(--muted); font-size: 11px; text-align: center; }
+.auth-switch a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.auth-switch a:hover { text-decoration: underline; }
+
+.auth-hint { margin: 5px 0 2px; color: var(--faint); font-size: 10px; line-height: 1.5; }
+
 .session-row {
   display: flex;
   align-items: center;

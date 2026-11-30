@@ -29,3 +29,6 @@ __pycache__/
 outputs/
 transcripts/
 uploads/
+
+# Local accounts (password hashes)
+data/
