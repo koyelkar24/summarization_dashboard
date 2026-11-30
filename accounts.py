@@ -26,7 +26,6 @@ DATA_DIR = BASE_DIR / "data"
 USERS_FILE = DATA_DIR / "users.json"
 
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
-MIN_PASSWORD_LENGTH = 6
 PBKDF2_ITERATIONS = 240_000
 
 _lock = threading.Lock()
@@ -86,13 +85,14 @@ def normalise_username(username: str) -> str:
 
 
 def validate_signup(username: str, password: str) -> str:
-    """Return a human-readable problem with the details, or an empty string."""
+    """Return a human-readable problem with the details, or an empty string.
+
+    The password is taken exactly as typed: any length, any characters.
+    """
     if not USERNAME_PATTERN.match(username.strip()):
         return "Use 3–32 characters: letters, numbers, dots, dashes or underscores."
-    if len(password) < MIN_PASSWORD_LENGTH:
-        return f"Use a password with at least {MIN_PASSWORD_LENGTH} characters."
-    if password.strip() != password:
-        return "The password cannot start or end with a space."
+    if not password:
+        return "Enter a password."
     return ""
 
 

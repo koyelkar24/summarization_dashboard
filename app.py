@@ -138,7 +138,8 @@ class LoginRequest(BaseModel):
 
 class SignupRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=1, max_length=256)
+    # No complexity or length rule: whatever is typed is stored, except empty.
+    password: str = Field(max_length=256)
 
 
 class UrlJobRequest(BaseModel):

@@ -135,11 +135,6 @@
         showError("Fill in all three fields.");
         return;
       }
-      if (password.length < 6) {
-        showError("Use a password with at least 6 characters.");
-        passwordInput.focus();
-        return;
-      }
       if (password !== confirm) {
         showError("The two passwords do not match.");
         confirmInput.focus();
