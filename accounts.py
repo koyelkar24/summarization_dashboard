@@ -14,7 +14,6 @@ import hashlib
 import hmac
 import json
 import os
-import re
 import secrets
 import threading
 import time
@@ -25,7 +24,8 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 USERS_FILE = DATA_DIR / "users.json"
 
-USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
+MAX_USERNAME_LENGTH = 64
+MAX_PASSWORD_LENGTH = 256
 PBKDF2_ITERATIONS = 240_000
 
 _lock = threading.Lock()
@@ -87,24 +87,28 @@ def normalise_username(username: str) -> str:
 def validate_signup(username: str, password: str) -> str:
     """Return a human-readable problem with the details, or an empty string.
 
-    The password is taken exactly as typed: any length, any characters.
+    Usernames and passwords are taken as typed: any characters, any length
+    (the username is only capped so the session cookie stays a sane size).
     """
-    if not USERNAME_PATTERN.match(username.strip()):
-        return "Use 3–32 characters: letters, numbers, dots, dashes or underscores."
+    if not username.strip():
+        return "Enter a username."
+    if len(username.strip()) > MAX_USERNAME_LENGTH:
+        return f"Keep the username to {MAX_USERNAME_LENGTH} characters or fewer."
     if not password:
         return "Enter a password."
+    if len(password) > MAX_PASSWORD_LENGTH:
+        return f"Keep the password to {MAX_PASSWORD_LENGTH} characters or fewer."
     return ""
 
 
 def create_user(username: str, password: str) -> str:
-    """Create an account and return its stored (normalised) username."""
+    """Create an account and return the name exactly as the user typed it."""
     problem = validate_signup(username, password)
     if problem:
         raise AccountError(problem)
 
-    key = normalise_username(username)
-    if not key:
-        raise AccountError("Choose a username.")
+    display = username.strip()
+    key = display.lower()
 
     with _lock:
         users = _read()
@@ -114,11 +118,12 @@ def create_user(username: str, password: str) -> str:
                 status_code=409,
             )
         users[key] = {
+            "username": display,
             "password": _hash_password(password),
             "created_at": int(time.time()),
         }
         _write(users)
-    return key
+    return display
 
 
 def authenticate(username: str, password: str) -> Optional[str]:
@@ -138,7 +143,7 @@ def authenticate(username: str, password: str) -> Optional[str]:
         return None
     if not _verify_password(password, str(record.get("password", ""))):
         return None
-    return key
+    return str(record.get("username") or key)
 
 
 def user_exists(username: str) -> bool:
@@ -154,8 +159,9 @@ def seed_default_account(username: str, password: str) -> None:
         users = _read()
         if users:
             return
-        key = normalise_username(username)
-        users[key] = {
+        display = username.strip()
+        users[display.lower()] = {
+            "username": display,
             "password": _hash_password(password),
             "created_at": int(time.time()),
         }

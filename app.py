@@ -137,9 +137,10 @@ class LoginRequest(BaseModel):
 
 
 class SignupRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
-    # No complexity or length rule: whatever is typed is stored, except empty.
-    password: str = Field(max_length=256)
+    # Validated in accounts.validate_signup so every problem comes back as a
+    # friendly 400 message instead of a raw schema error.
+    username: str = Field()
+    password: str = Field()
 
 
 class UrlJobRequest(BaseModel):
