@@ -120,8 +120,14 @@ def _styles():
     return title, subtitle, heading, subheading, body, bullet, quote, code
 
 
-def export_pdf(job_id: str, title: str, content: str) -> str:
-    path = OUTPUT_FOLDER / f"{job_id}_summary.pdf"
+def export_pdf(
+    job_id: str,
+    title: str,
+    content: str,
+    subtitle: str = "AI video summary",
+    suffix: str = "summary",
+) -> str:
+    path = OUTPUT_FOLDER / f"{job_id}_{suffix}.pdf"
     title_style, subtitle_style, heading_style, subheading_style, body_style, bullet_style, quote_style, code_style = _styles()
 
     doc = SimpleDocTemplate(
@@ -137,7 +143,7 @@ def export_pdf(job_id: str, title: str, content: str) -> str:
 
     story = [
         Paragraph(escape(title), title_style),
-        Paragraph("AI video summary", subtitle_style),
+        Paragraph(escape(subtitle), subtitle_style),
         HRFlowable(width="100%", thickness=0.6, color=LINE_COLOR, spaceAfter=14),
     ]
 

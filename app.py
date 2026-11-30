@@ -160,6 +160,19 @@ class StudyRequest(BaseModel):
     backend: Optional[str] = None
 
 
+class StudyExportRequest(BaseModel):
+    kind: str
+    text: str = Field(default="", max_length=200_000)
+
+
+STUDY_KIND_LABELS = {
+    "exam-notes": "Exam notes",
+    "viva-questions": "Viva questions",
+    "mcq": "MCQ practice",
+    "flashcards": "Flashcards",
+}
+
+
 # =============================================================================
 # Helpers
 # =============================================================================
@@ -527,6 +540,33 @@ def generate_study_material(job_id: str, payload: StudyRequest) -> dict:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return {"kind": kind, "data": data}
+
+
+@app.post("/api/jobs/{job_id}/study/export/pdf")
+def export_study_pdf(job_id: str, payload: StudyExportRequest) -> FileResponse:
+    """Typeset the study material the browser is showing as a PDF."""
+    job = _get_completed_job(job_id)
+    label = STUDY_KIND_LABELS.get(payload.kind.strip().lower())
+    if label is None:
+        raise HTTPException(status_code=400, detail="Unknown study tool.")
+    content = payload.text.strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="There is nothing to export yet.")
+
+    title = job["result"]["title"]
+    try:
+        path = exporter.export_pdf(
+            job_id,
+            title,
+            content,
+            subtitle=f"Clipsum · {label}",
+            suffix=f"study_{payload.kind.strip().lower()}",
+        )
+    except Exception as exc:  # noqa: BLE001 - report PDF failures in the UI
+        raise HTTPException(status_code=500, detail=f"Could not build the PDF: {exc}") from exc
+
+    filename = f"{_safe_filename(title)}_{_safe_filename(label)}.pdf"
+    return FileResponse(path, media_type="application/pdf", filename=filename)
 
 
 # =============================================================================

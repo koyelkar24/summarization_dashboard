@@ -1423,6 +1423,14 @@ html[data-theme="light"] .panel { background: var(--panel); }
 .study-output-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .study-output-title h3 { font-size: 14px; font-weight: 700; }
 .study-output-title span { color: var(--faint); font-size: 10px; }
+
+.study-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.study-actions .btn { padding: 0 9px; height: 28px; font-size: 10px; letter-spacing: 0.02em; }
+
+@media (max-width: 560px) {
+  .study-output-title { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .study-actions { justify-content: flex-start; }
+}
 .study-loading {
   display: flex;
   align-items: center;

@@ -1126,9 +1126,14 @@ function renderStudy(jobId) {
   output.innerHTML = `
     <div class="study-output-title">
       <h3>${escapeHtml(STUDY_LABELS[active] || "Study material")}</h3>
-      <button class="btn btn-ghost btn-sm" type="button" data-study-regenerate>
-        ${icon("refresh")} Regenerate
-      </button>
+      <div class="study-actions">
+        <button class="btn btn-ghost btn-sm" type="button" data-study-copy>Copy</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-study-txt>.txt</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-study-pdf>PDF</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-study-regenerate>
+          ${icon("refresh")} Regenerate
+        </button>
+      </div>
     </div>
     ${renderStudyContent(active, data)}`;
 }
@@ -1200,6 +1205,104 @@ function renderStudyContent(kind, data) {
   }
 
   return '<div class="list-empty">No study material is available.</div>';
+}
+
+function studyJobTitle() {
+  const job = state.currentJob || {};
+  return (job.result && job.result.title) || job.title || "Clipsum video";
+}
+
+function studyFileBase(kind) {
+  const slug = studyJobTitle().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  const label = (STUDY_LABELS[kind] || "study").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return `${slug || "clipsum"}-${label}`;
+}
+
+/** Turns the generated set into plain text for copying or saving. */
+function studyAsText(kind, data) {
+  const label = STUDY_LABELS[kind] || "Study material";
+  const heading = `${label} — ${studyJobTitle()}`;
+  const rule = "=".repeat(Math.min(heading.length, 72));
+
+  if (kind === "exam-notes") {
+    return `${heading}\n${rule}\n\n${String(data || "").trim()}\n`;
+  }
+
+  const lines = [heading, rule, ""];
+  const items = Array.isArray(data) ? data : [];
+
+  items.forEach((item, index) => {
+    if (kind === "flashcards") {
+      lines.push(`${index + 1}. ${String(item.front || "").trim()}`);
+      lines.push(`   Back: ${String(item.back || "").trim()}`);
+    } else {
+      lines.push(`${index + 1}. ${String(item.question || "").trim()}`);
+      if (kind === "viva-questions") {
+        lines.push(`   Answer: ${String(item.answer || "").trim()}`);
+      } else {
+        (item.options || []).forEach((option, optionIndex) => {
+          lines.push(`   ${String.fromCharCode(65 + optionIndex)}) ${String(option)}`);
+        });
+        const correct = Number(item.correct_index);
+        const options = Array.isArray(item.options) ? item.options : [];
+        const letter = Number.isInteger(correct) && options[correct] !== undefined
+          ? String.fromCharCode(65 + correct)
+          : "see explanation";
+        lines.push(`   Answer: ${letter}`);
+        if (item.explanation) lines.push(`   Why: ${String(item.explanation).trim()}`);
+      }
+    }
+    lines.push("");
+  });
+
+  return lines.join("\n");
+}
+
+function saveBlob(filename, blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function downloadStudyText(kind) {
+  const jobId = state.currentJobId;
+  const data = state.study[jobId]?.[kind];
+  if (data === undefined || data === null) {
+    toast("Generate this study set first.", "warning");
+    return;
+  }
+  saveBlob(`${studyFileBase(kind)}.txt`, new Blob([studyAsText(kind, data)], { type: "text/plain;charset=utf-8" }));
+  toast(`${STUDY_LABELS[kind] || "Study material"} saved as .txt.`, "success", "check");
+}
+
+async function downloadStudyPdf(kind) {
+  const jobId = state.currentJobId;
+  const data = state.study[jobId]?.[kind];
+  if (data === undefined || data === null) {
+    toast("Generate this study set first.", "warning");
+    return;
+  }
+
+  try {
+    const response = await fetch(`/api/jobs/${jobId}/study/export/pdf`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, text: studyAsText(kind, data) }),
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      throw new Error(detail.detail || `Could not build the PDF (${response.status}).`);
+    }
+    saveBlob(`${studyFileBase(kind)}.pdf`, await response.blob());
+    toast(`${STUDY_LABELS[kind] || "Study material"} saved as PDF.`, "success", "check");
+  } catch (error) {
+    toast(error.message || "Could not build the PDF.", "error");
+  }
 }
 
 async function generateStudy(kind, force = false) {
@@ -1511,6 +1614,30 @@ function bindEvents() {
   $("#studyOutput")?.addEventListener("click", (event) => {
     const jobId = state.currentJobId;
     if (!jobId) return;
+
+    const copyStudy = event.target.closest("[data-study-copy]");
+    if (copyStudy) {
+      const active = state.studyActive[jobId];
+      const data = active ? state.study[jobId]?.[active] : null;
+      if (active && data !== undefined && data !== null) {
+        copyText(studyAsText(active, data), "Study material copied.");
+      }
+      return;
+    }
+
+    const txtStudy = event.target.closest("[data-study-txt]");
+    if (txtStudy) {
+      const active = state.studyActive[jobId];
+      if (active) downloadStudyText(active);
+      return;
+    }
+
+    const pdfStudy = event.target.closest("[data-study-pdf]");
+    if (pdfStudy) {
+      const active = state.studyActive[jobId];
+      if (active) downloadStudyPdf(active);
+      return;
+    }
 
     const regenerate = event.target.closest("[data-study-regenerate]");
     if (regenerate) {
