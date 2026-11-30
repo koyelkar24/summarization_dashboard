@@ -6,15 +6,19 @@ Then open: http://127.0.0.1:8000
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import mimetypes
 import os
 import re
+import time
 import uuid
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -24,9 +28,13 @@ from config import (
     DEFAULT_SUMMARY_MODE,
     GEMINI_API_KEY,
     GEMINI_MODEL,
+    LOGIN_PASSWORD,
+    LOGIN_USERNAME,
     MAX_CONTENT_LENGTH,
     MAX_VIDEO_DURATION_SECONDS,
     OLLAMA_MODEL,
+    SESSION_SECRET,
+    SESSION_TTL_HOURS,
     SUMMARY_MODES,
     TRANSCRIPT_FOLDER,
     UPLOAD_FOLDER,
@@ -45,8 +53,82 @@ jobs = JobManager()
 
 
 # =============================================================================
+# Login and sessions
+# =============================================================================
+SESSION_COOKIE = "clipsum_session"
+SESSION_TTL_SECONDS = max(1, SESSION_TTL_HOURS) * 3600
+
+# Paths that work without a session: the login page itself, its endpoints, the
+# stylesheet/scripts and the health probe.
+PUBLIC_PATHS = {
+    "/login",
+    "/api/login",
+    "/api/logout",
+    "/api/session",
+    "/api/health",
+    "/health",
+    "/favicon.ico",
+}
+
+# Simple in-memory throttle so the password cannot be guessed quickly.
+MAX_LOGIN_ATTEMPTS = 8
+LOGIN_WINDOW_SECONDS = 300
+_failed_logins: dict[str, list[float]] = {}
+
+
+def _sign(value: str) -> str:
+    return hmac.new(SESSION_SECRET.encode(), value.encode(), hashlib.sha256).hexdigest()
+
+
+def _issue_session(username: str) -> str:
+    payload = base64.urlsafe_b64encode(
+        f"{username}|{int(time.time())}".encode()
+    ).decode().rstrip("=")
+    return f"{payload}.{_sign(payload)}"
+
+
+def _session_user(request: Request) -> Optional[str]:
+    token = request.cookies.get(SESSION_COOKIE, "")
+    payload, _, signature = token.partition(".")
+    if not payload or not signature or not hmac.compare_digest(_sign(payload), signature):
+        return None
+    try:
+        decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)).decode()
+        username, issued = decoded.rsplit("|", 1)
+        issued_at = int(issued)
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if time.time() - issued_at > SESSION_TTL_SECONDS:
+        return None
+    if not hmac.compare_digest(username.encode(), LOGIN_USERNAME.encode()):
+        return None
+    return username
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = request.url.path
+    if path in PUBLIC_PATHS or path.startswith("/static/"):
+        return await call_next(request)
+
+    user = _session_user(request)
+    if user is None:
+        if path.startswith("/api/"):
+            return JSONResponse({"detail": "Please sign in to continue."}, status_code=401)
+        return RedirectResponse("/login", status_code=303)
+
+    request.state.user = user
+    return await call_next(request)
+
+
+# =============================================================================
 # Request models
 # =============================================================================
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=256)
+
+
 class UrlJobRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
     summary_mode: str = DEFAULT_SUMMARY_MODE
@@ -114,13 +196,67 @@ def favicon() -> FileResponse:
     return FileResponse(WEB_DIR / "favicon.svg", media_type="image/svg+xml")
 
 
+@app.get("/login", include_in_schema=False)
+def login_page(request: Request):
+    if _session_user(request) is not None:
+        return RedirectResponse("/", status_code=303)
+    return FileResponse(WEB_DIR / "login.html")
+
+
+@app.post("/api/login")
+def login(payload: LoginRequest, request: Request) -> JSONResponse:
+    client = request.client.host if request.client else "local"
+    now = time.time()
+    attempts = [stamp for stamp in _failed_logins.get(client, []) if now - stamp < LOGIN_WINDOW_SECONDS]
+    if len(attempts) >= MAX_LOGIN_ATTEMPTS:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many sign-in attempts. Wait a few minutes and try again.",
+        )
+
+    user_ok = hmac.compare_digest(payload.username.strip().encode(), LOGIN_USERNAME.encode())
+    pass_ok = hmac.compare_digest(payload.password.encode(), LOGIN_PASSWORD.encode())
+    if not (user_ok and pass_ok):
+        attempts.append(now)
+        _failed_logins[client] = attempts
+        raise HTTPException(status_code=401, detail="Incorrect username or password.")
+
+    _failed_logins.pop(client, None)
+    response = JSONResponse({"user": LOGIN_USERNAME})
+    response.set_cookie(
+        SESSION_COOKIE,
+        _issue_session(LOGIN_USERNAME),
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    return response
+
+
+@app.post("/api/logout")
+def logout() -> JSONResponse:
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
+
+
+@app.get("/api/session")
+def session_info(request: Request) -> dict:
+    user = _session_user(request)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Not signed in.")
+    return {"user": user}
+
+
 # =============================================================================
 # App metadata
 # =============================================================================
 @app.get("/api/config")
-def get_config() -> dict:
+def get_config(request: Request) -> dict:
     return {
         "app_name": "Clipsum",
+        "user": getattr(request.state, "user", LOGIN_USERNAME),
         "default_backend": AI_BACKEND,
         "summary_modes": [
             {"key": key, "label": value["label"], "words": value["words"]}

@@ -3,6 +3,7 @@ Central configuration for Clipsum, the AI video summarizer.
 Reads environment variables (see .env.example) with sane local defaults.
 """
 import os
+import secrets
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -52,6 +53,15 @@ SUMMARY_MODES = {
     "medium": {"label": "Medium (200 words)", "words": 200},
     "long": {"label": "Long (400 words)", "words": 400},
 }
+
+# --- Login --------------------------------------------------------------
+# A single local account. Change these in .env before sharing the app.
+LOGIN_USERNAME = os.getenv("LOGIN_USERNAME", "admin")
+LOGIN_PASSWORD = os.getenv("LOGIN_PASSWORD", "clipsum")
+# Signs the session cookie. Set SESSION_SECRET in .env to keep sessions alive
+# across restarts; otherwise a random one is generated at startup.
+SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip() or secrets.token_hex(32)
+SESSION_TTL_HOURS = int(os.getenv("SESSION_TTL_HOURS", "12"))
 
 DEFAULT_SUMMARY_MODE = "medium"
 MAX_VIDEO_DURATION_SECONDS = 25_000

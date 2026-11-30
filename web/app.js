@@ -156,6 +156,9 @@ async function api(path, options = {}) {
   }
 
   const response = await fetch(path, request);
+  if (response.status === 401 && !path.startsWith("/api/login")) {
+    window.location.replace("/login");
+  }
   const contentType = response.headers.get("content-type") || "";
   const data = contentType.includes("application/json") ? await response.json() : await response.text();
 
@@ -1289,6 +1292,15 @@ function closeSettings() {
   else dialog.removeAttribute("open");
 }
 
+async function signOut() {
+  try {
+    await api("/api/logout", { method: "POST" });
+  } catch {
+    /* the session may already be gone */
+  }
+  window.location.replace("/login");
+}
+
 /* =============================================================================
    File selection
    ============================================================================= */
@@ -1435,6 +1447,7 @@ function bindEvents() {
   $("#avatarBtn")?.addEventListener("click", openSettings);
   $("#closeSettings")?.addEventListener("click", closeSettings);
   $("#doneSettings")?.addEventListener("click", closeSettings);
+  $("#logoutBtn")?.addEventListener("click", signOut);
   $("#settingsDialog")?.addEventListener("click", (event) => {
     if (event.target === $("#settingsDialog")) closeSettings();
   });
@@ -1564,6 +1577,12 @@ async function init() {
     const [config, jobsData] = await Promise.all([api("/api/config"), api("/api/jobs")]);
     state.config = config;
     state.jobs = jobsData.jobs || [];
+
+    const displayName = config.user || "Clipsum";
+    const avatar = $("#avatarBtn");
+    if (avatar) avatar.textContent = displayName.charAt(0).toUpperCase();
+    const sessionUser = $("#sessionUser");
+    if (sessionUser) sessionUser.textContent = displayName;
 
     let savedBackend = null;
     let savedMode = null;

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sign in · Clipsum</title>
+  <script>
+    try {
+      const savedTheme = localStorage.getItem("clipsum-theme");
+      if (savedTheme === "light") document.documentElement.dataset.theme = "light";
+    } catch (error) { /* storage can be disabled */ }
+  </script>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css?v=7">
+</head>
+<body class="auth-body">
+  <button class="icon-btn auth-theme" id="authTheme" type="button" aria-label="Switch to light view" title="Switch to light view">
+    <svg class="icon" viewBox="0 0 24 24"><use href="#i-sun"></use></svg>
+  </button>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+  </svg>
+
+  <main class="auth-shell">
+    <section class="auth-card">
+      <a class="brand auth-brand" href="/login" aria-label="Clipsum">
+        <span class="brand-logo">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <defs>
+              <linearGradient id="brandGradient" x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#A78BFA"/><stop offset="1" stop-color="#F472B6"/>
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="28" height="28" rx="9" fill="url(#brandGradient)"/>
+            <path d="M12.5 10.2v11.6L22 16l-9.5-5.8Z" fill="#071019"/>
+            <path d="M8.5 8.5h2M21.5 23.5h2" stroke="#071019" stroke-width="1.6" stroke-linecap="round" opacity=".45"/>
+          </svg>
+        </span>
+        <span class="brand-text"><strong>Clipsum</strong><span>clip + summary</span></span>
+      </a>
+
+      <div class="auth-head">
+        <p class="eyebrow">Welcome back</p>
+        <h1>Sign in to <span class="gradient-text">Clipsum</span></h1>
+        <p>Your briefs, key moments, and study material are one step away.</p>
+      </div>
+
+      <form class="auth-form" id="loginForm" novalidate>
+        <label class="field-label" for="username">Username</label>
+        <div class="auth-input">
+          <input id="username" name="username" type="text" autocomplete="username" spellcheck="false" required autofocus>
+        </div>
+
+        <label class="field-label" for="password">Password</label>
+        <div class="auth-input has-reveal">
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button class="auth-reveal" id="revealPassword" type="button" aria-label="Show password">Show</button>
+        </div>
+
+        <p class="auth-error" id="loginError" role="alert" hidden></p>
+
+        <button class="btn btn-primary btn-block auth-submit" id="loginSubmit" type="submit">Sign in</button>
+      </form>
+
+      <p class="auth-note">This account is local to your machine — set it in the <code>.env</code> file.</p>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    const form = document.getElementById("loginForm");
+    const errorBox = document.getElementById("loginError");
+    const submitBtn = document.getElementById("loginSubmit");
+    const passwordInput = document.getElementById("password");
+    const revealBtn = document.getElementById("revealPassword");
+    const themeBtn = document.getElementById("authTheme");
+
+    function paintThemeIcon() {
+      const light = document.documentElement.dataset.theme === "light";
+      themeBtn.querySelector("use").setAttribute("href", light ? "#i-moon" : "#i-sun");
+      themeBtn.setAttribute("aria-label", light ? "Switch to dark view" : "Switch to light view");
+      themeBtn.setAttribute("title", themeBtn.getAttribute("aria-label"));
+    }
+
+    themeBtn.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem("clipsum-theme", next); } catch (error) { /* ignore */ }
+      paintThemeIcon();
+    });
+
+    revealBtn.addEventListener("click", () => {
+      const hidden = passwordInput.type === "password";
+      passwordInput.type = hidden ? "text" : "password";
+      revealBtn.textContent = hidden ? "Hide" : "Show";
+      revealBtn.setAttribute("aria-label", hidden ? "Hide password" : "Show password");
+      passwordInput.focus();
+    });
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.hidden = !message;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      showError("");
+
+      const username = document.getElementById("username").value.trim();
+      const password = passwordInput.value;
+      if (!username || !password) {
+        showError("Enter both your username and password.");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Signing in…";
+
+      try {
+        const response = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.detail || `Sign-in failed (${response.status}).`);
+        }
+        window.location.replace("/");
+      } catch (error) {
+        showError(error.message || "Could not sign in. Is the server running?");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Sign in";
+        passwordInput.focus();
+      }
+    });
+
+    paintThemeIcon();
+  </script>
+</body>
+</html>

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=6">
+  <link rel="stylesheet" href="/static/styles.css?v=7">
 </head>
 <body>
   <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -526,6 +526,16 @@
         <div><span>Upload limit</span><strong id="settingsUpload">500 MB</strong></div>
         <div><span>Video limit</span><strong id="settingsDuration">416 min</strong></div>
       </div>
+      <div class="settings-group">
+        <span class="field-label">Session</span>
+        <div class="session-row">
+          <div>
+            <strong id="sessionUser">Clipsum</strong>
+            <span>Signed in on this device</span>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button">Sign out</button>
+        </div>
+      </div>
     </div>
     <div class="dialog-foot">
       <p>Clipsum <span>v2.0</span> · clip + summary</p>
@@ -533,6 +543,6 @@
     </div>
   </dialog>
 
-  <script src="/static/app.js?v=5" defer></script>
+  <script src="/static/app.js?v=6" defer></script>
 </body>
 </html>
