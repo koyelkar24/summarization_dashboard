@@ -16,6 +16,7 @@ backend.
 - "Ask the video" chat grounded in the transcript
 - Study tools: exam notes, viva questions, MCQ practice, and flashcards
 - PDF and TXT exports
+- Account login with PBKDF2 password hashing; public signup can be disabled
 - Dark and light themes, responsive layout, keyboard shortcut `N` for a new analysis
 
 ## Stack
@@ -24,18 +25,25 @@ backend.
 | --- | --- |
 | Backend | FastAPI + Uvicorn |
 | Frontend | Vanilla HTML, CSS, and JavaScript in `web/` |
-| Video download | yt-dlp |
+| Video download | yt-dlp + Deno (YouTube JavaScript challenges) |
 | Transcription | faster-whisper + FFmpeg |
 | AI models | Ollama (local) or Google Gemini (cloud) |
 | Exports | ReportLab |
+| Deployment | Docker, with a Railway configuration included |
 
 ## Project layout
 
 ```text
-app.py                  FastAPI app, API routes, static frontend host
+app.py                  FastAPI app, API routes, auth, static frontend host
 config.py               Environment-backed configuration
+accounts.py             Hashed local account store
+Dockerfile               Production image (Python 3.12, FFmpeg, Deno, libgomp1)
+railway.json             Railway Docker build and healthcheck settings
+requirements.txt         Pinned Python dependencies
 web/
   index.html            Dashboard shell
+  login.html            Sign-in page
+  signup.html           Account creation page
   styles.css            Design system and responsive layout
   app.js                Client-side app logic
   favicon.svg
@@ -52,7 +60,7 @@ services/
   exporter.py           PDF and TXT export
 ```
 
-## Setup
+## Local setup
 
 Install FFmpeg (including `ffprobe`), then install the Python dependencies:
 
@@ -77,7 +85,8 @@ pip install -r requirements.txt
 Copy `.env.example` to `.env` and configure at least one model backend.
 
 **Ollama (local):** install Ollama, run `ollama pull llama3.1`, and keep the
-Ollama service running while using the app. Ollama is the default backend.
+Ollama service running while using the app. Ollama is the default backend
+locally.
 
 **Gemini (cloud):** set `GEMINI_API_KEY` in `.env`, then choose Gemini in the
 sidebar. `GEMINI_MODEL` can override the model name.
@@ -88,13 +97,69 @@ Start Clipsum:
 python app.py
 ```
 
-Open <http://127.0.0.1:8000>.
+Open <http://127.0.0.1:8000>. The first sign-in uses `LOGIN_USERNAME` /
+`LOGIN_PASSWORD` from `.env` (default `admin` / `clipsum`).
 
 For development with automatic reload:
 
 ```bash
 uvicorn app:app --reload --port 8000
 ```
+
+## Railway deployment
+
+The included `Dockerfile` installs Python 3.12, FFmpeg/ffprobe, Deno for
+yt-dlp's YouTube challenges, and the runtime library needed by faster-whisper.
+`railway.json` selects the Dockerfile builder and checks `/health` after
+deployment.
+
+1. Push this repository to GitHub.
+2. In Railway, create a project and deploy from the GitHub repository.
+3. Add a persistent volume mounted at **`/app/data`**. Use **one replica**:
+   jobs are held in memory and accounts use a JSON file.
+4. Add the service variables below, then deploy.
+5. Open the Railway URL, sign in, and test a short video plus a PDF/TXT export.
+
+### Required Railway variables
+
+| Variable | Recommended value | Why |
+| --- | --- | --- |
+| `AI_BACKEND` | `gemini` | Ollama is not available on Railway |
+| `GEMINI_API_KEY` | your Gemini API key | Summary, chat, and study tools |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini model name |
+| `LOGIN_USERNAME` | a name you choose | First account |
+| `LOGIN_PASSWORD` | a strong password | Railway refuses to start with the local default |
+| `SESSION_SECRET` | a long random string | Keeps sessions valid across restarts |
+| `ALLOW_SIGNUP` | `false` | Prevents strangers from creating accounts |
+| `SESSION_COOKIE_SECURE` | `true` | TLS-only session cookie |
+| `CLIPSUM_STORAGE_DIR` | `/app/data` | Keeps uploads, transcripts, and exports on the volume |
+
+`ALLOW_SIGNUP`, `SESSION_COOKIE_SECURE`, `AI_BACKEND`, and
+`CLIPSUM_STORAGE_DIR` already default to production-safe values when Railway's
+environment variables are present. Setting them explicitly keeps the intent
+clear.
+
+### Railway notes
+
+- The Dockerfile is the authoritative build definition. `packages.txt` is not
+  used by the Docker build; FFmpeg is installed in the image.
+- `railway.json` supplies the healthcheck/restart policy where Railway still
+  reads config-as-code. If your new service does not pick it up, set the
+  healthcheck path to `/health` in the Railway service settings.
+- The volume keeps `users.json`, uploads, transcripts, and exports across
+  redeploys. Without a volume they are lost when the service restarts.
+- Job history itself is in memory. A restart clears the job list, but exported
+  files on the volume remain.
+- The first audio transcription downloads the Whisper model. For a smaller
+  redeploy penalty, set `HF_HOME=/app/data/huggingface` so the model is cached
+  on the volume.
+- A 500 MB upload plus extracted WAV audio can exceed small Railway volume
+  limits. Use short test videos first, or size the volume for your workload.
+- YouTube may block datacenter IPs. If downloads fail on Railway, supply
+  `YOUTUBE_COOKIES_CONTENT` (or a mounted cookies file via
+  `YOUTUBE_COOKIES_FILE`).
+- Do not scale to multiple replicas without replacing the in-memory job store
+  and JSON account store with shared services.
 
 ## How it works
 
@@ -113,7 +178,7 @@ progress. The app limits videos to 25,000 seconds and uploads to 500 MB.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `AI_BACKEND` | `ollama` | Initial backend: `ollama` or `gemini` |
+| `AI_BACKEND` | `ollama` locally, `gemini` on Railway | Initial backend: `ollama` or `gemini` |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server URL |
 | `OLLAMA_MODEL` | `llama3.1` | Local model name |
 | `GEMINI_API_KEY` | empty | Gemini API key; required for Gemini |
@@ -122,6 +187,13 @@ progress. The app limits videos to 25,000 seconds and uploads to 500 MB.
 | `WHISPER_DEVICE` | `cpu` | Whisper device, such as `cpu` or `cuda` |
 | `WHISPER_COMPUTE_TYPE` | `int8` | Whisper compute type |
 | `FFMPEG_LOCATION` | empty | Optional folder containing `ffmpeg` and `ffprobe` |
+| `CLIPSUM_STORAGE_DIR` | project folder locally, `/app/data` on Railway | Upload/transcript/export storage root |
+| `LOGIN_USERNAME` | `admin` | First account username |
+| `LOGIN_PASSWORD` | `clipsum` locally; required on Railway | First account password |
+| `SESSION_SECRET` | random per start | Session-cookie signing secret |
+| `SESSION_TTL_HOURS` | `12` | Session lifetime |
+| `ALLOW_SIGNUP` | `true` locally, `false` on Railway | Public account creation |
+| `SESSION_COOKIE_SECURE` | `false` locally, `true` on Railway | TLS-only session cookie |
 | `YOUTUBE_COOKIES_FILE` | empty | Optional path to a YouTube cookies file |
 
 YouTube cookie contents can also be supplied as `YOUTUBE_COOKIES_CONTENT`.
@@ -129,9 +201,15 @@ Keep API keys and cookie data out of source control.
 
 ## API overview
 
+Authentication is required for most routes; `/login`, `/signup` (when enabled),
+`/health`, and `/api/public-config` are public.
+
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | Health check |
+| `GET` | `/api/public-config` | Public signup availability |
+| `POST` | `/api/login` | Sign in |
+| `POST` | `/api/signup` | Create an account (when enabled) |
 | `GET` | `/api/config` | UI configuration and model metadata |
 | `GET` | `/api/jobs` | List analysis jobs |
 | `POST` | `/api/jobs/url` | Start a YouTube analysis |
@@ -146,6 +224,10 @@ Keep API keys and cookie data out of source control.
 ## Notes
 
 - Job history is kept in memory and is cleared when the server restarts.
-- Uploaded videos, extracted audio, and exports are written to local folders.
-- The app is designed for local, single-user use. There is no authentication.
+- Accounts are stored as password hashes in `data/users.json`. On Railway this
+  lives at `/app/data/users.json` when the volume is mounted there.
+- Uploaded videos, extracted audio, and exports are written to the configured
+  storage root rather than the container's ephemeral filesystem.
+- Clipsum is designed for small, trusted deployments. It is not a multi-tenant
+  SaaS; keep signups disabled and use strong credentials on public URLs.
 - Keep API keys and cookie data out of source control.

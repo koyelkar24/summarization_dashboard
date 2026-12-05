@@ -69,7 +69,7 @@
         <button class="btn btn-primary btn-block auth-submit" id="loginSubmit" type="submit">Sign in</button>
       </form>
 
-      <p class="auth-switch">New to Clipsum? <a href="/signup">Create an account</a></p>
+      <p class="auth-switch" id="signupSwitch">New to Clipsum? <a href="/signup">Create an account</a></p>
       <p class="auth-note">Accounts are stored on this machine in <code>data/users.json</code>. The <code>.env</code> credentials create the first one.</p>
     </section>
   </main>
@@ -153,6 +153,17 @@
       document.getElementById("username").value = created;
       passwordInput.focus();
     }
+
+    // Public deployments can disable signups; hide the invitation if so.
+    fetch("/api/public-config", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (data && data.signup_enabled === false) {
+          const signupSwitch = document.getElementById("signupSwitch");
+          if (signupSwitch) signupSwitch.hidden = true;
+        }
+      })
+      .catch(() => { /* fall back to the local default */ });
 
     paintThemeIcon();
   </script>

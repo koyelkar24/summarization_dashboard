@@ -1,8 +1,10 @@
 """
 Clipsum — FastAPI backend and static frontend host.
 
-Run with:  python app.py
-Then open: http://127.0.0.1:8000
+Run locally with:  python app.py
+Then open:          http://127.0.0.1:8000
+
+In production the Dockerfile starts Uvicorn on 0.0.0.0 and honours $PORT.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ import accounts
 from config import (
     AI_BACKEND,
     ALLOWED_VIDEO_EXTENSIONS,
+    ALLOW_SIGNUP,
     DEFAULT_SUMMARY_MODE,
     GEMINI_API_KEY,
     GEMINI_MODEL,
@@ -34,6 +37,7 @@ from config import (
     MAX_CONTENT_LENGTH,
     MAX_VIDEO_DURATION_SECONDS,
     OLLAMA_MODEL,
+    SESSION_COOKIE_SECURE,
     SESSION_SECRET,
     SESSION_TTL_HOURS,
     SUMMARY_MODES,
@@ -69,6 +73,7 @@ PUBLIC_PATHS = {
     "/api/logout",
     "/api/session",
     "/api/health",
+    "/api/public-config",
     "/health",
     "/favicon.ico",
 }
@@ -115,6 +120,17 @@ def _session_user(request: Request) -> Optional[str]:
 @app.middleware("http")
 async def require_login(request: Request, call_next):
     path = request.url.path
+
+    # Signup can be disabled on public deployments. Keep the page and API
+    # reachable in PUBLIC_PATHS, then turn them away here when disabled.
+    if path in {"/signup", "/api/signup"} and not ALLOW_SIGNUP:
+        if path.startswith("/api/"):
+            return JSONResponse(
+                {"detail": "Account creation is disabled. Ask the administrator for access."},
+                status_code=403,
+            )
+        return RedirectResponse("/login", status_code=303)
+
     if path in PUBLIC_PATHS or path.startswith("/static/"):
         return await call_next(request)
 
@@ -239,6 +255,11 @@ def signup_page(request: Request):
 
 @app.post("/api/signup", status_code=201)
 def signup(payload: SignupRequest) -> JSONResponse:
+    if not ALLOW_SIGNUP:
+        raise HTTPException(
+            status_code=403,
+            detail="Account creation is disabled. Ask the administrator for access.",
+        )
     try:
         user = accounts.create_user(payload.username, payload.password)
     except accounts.AccountError as exc:
@@ -275,6 +296,7 @@ def login(payload: LoginRequest, request: Request) -> JSONResponse:
         _issue_session(account),
         max_age=SESSION_TTL_SECONDS,
         httponly=True,
+        secure=SESSION_COOKIE_SECURE,
         samesite="lax",
         path="/",
     )
@@ -299,6 +321,12 @@ def session_info(request: Request) -> dict:
 # =============================================================================
 # App metadata
 # =============================================================================
+@app.get("/api/public-config")
+def public_config() -> dict:
+    """Small unauthenticated payload used by the login page."""
+    return {"app_name": "Clipsum", "signup_enabled": ALLOW_SIGNUP}
+
+
 @app.get("/api/config")
 def get_config(request: Request) -> dict:
     return {
@@ -316,6 +344,7 @@ def get_config(request: Request) -> dict:
         "gemini_configured": bool(GEMINI_API_KEY),
         "gemini_model": GEMINI_MODEL,
         "ollama_model": OLLAMA_MODEL,
+        "signup_enabled": ALLOW_SIGNUP,
     }
 
 
@@ -575,6 +604,8 @@ def export_study_pdf(job_id: str, payload: StudyExportRequest) -> FileResponse:
 if __name__ == "__main__":
     import uvicorn
 
-    host = os.getenv("CLIPSUM_HOST", "127.0.0.1")
-    port = int(os.getenv("CLIPSUM_PORT", "8000"))
+    # Railway (and most PaaS providers) inject PORT and require a public
+    # interface. Keep the safer loopback default for ordinary local use.
+    host = os.getenv("CLIPSUM_HOST") or ("0.0.0.0" if os.getenv("PORT") else "127.0.0.1")
+    port = int(os.getenv("PORT") or os.getenv("CLIPSUM_PORT", "8000"))
     uvicorn.run(app, host=host, port=port, log_level="info")
