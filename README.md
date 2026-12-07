@@ -120,39 +120,60 @@ deployment.
 4. Add the service variables below, then deploy.
 5. Open the Railway URL, sign in, and test a short video plus a PDF/TXT export.
 
+### Railway volume
+
+Mount **one persistent volume at `/app/data`**. Do not mount it at `/data`.
+
+| Path under `/app/data` | Contents |
+| --- | --- |
+| `users.json` | Account records and password hashes |
+| `uploads/` | Uploaded videos and downloaded YouTube audio |
+| `transcripts/` | Extracted WAV audio |
+| `outputs/` | PDF and TXT exports |
+| `huggingface/` | Whisper model cache (`HF_HOME`) |
+
+The image sets `CLIPSUM_PRODUCTION=1`, `CLIPSUM_STORAGE_DIR=/app/data`, and
+`HF_HOME=/app/data/huggingface`, and creates all of those directories. The app
+recreates the storage directories at startup because a mounted volume overlays
+the image's build-time folders.
+
 ### Required Railway variables
 
 | Variable | Recommended value | Why |
 | --- | --- | --- |
+| `LOGIN_PASSWORD` | a strong, non-default password | Production startup guard |
+| `SESSION_SECRET` | a long random string | Keeps sessions valid across restarts |
 | `AI_BACKEND` | `gemini` | Ollama is not available on Railway |
 | `GEMINI_API_KEY` | your Gemini API key | Summary, chat, and study tools |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | Gemini model name |
-| `LOGIN_USERNAME` | a name you choose | First account |
-| `LOGIN_PASSWORD` | a strong password | Railway refuses to start with the local default |
-| `SESSION_SECRET` | a long random string | Keeps sessions valid across restarts |
-| `ALLOW_SIGNUP` | `false` | Prevents strangers from creating accounts |
-| `SESSION_COOKIE_SECURE` | `true` | TLS-only session cookie |
-| `CLIPSUM_STORAGE_DIR` | `/app/data` | Keeps uploads, transcripts, and exports on the volume |
+| `WHISPER_MODEL_SIZE` | `tiny` | CPU-friendly Whisper model |
+| `WHISPER_DEVICE` | `cpu` | Railway container CPU |
+| `WHISPER_COMPUTE_TYPE` | `int8` | Efficient CPU inference |
+| `HF_HOME` | `/app/data/huggingface` | Caches Whisper on the volume |
 
-`ALLOW_SIGNUP`, `SESSION_COOKIE_SECURE`, `AI_BACKEND`, and
-`CLIPSUM_STORAGE_DIR` already default to production-safe values when Railway's
-environment variables are present. Setting them explicitly keeps the intent
-clear.
+Also set `LOGIN_USERNAME` and, if you want a different model,
+`GEMINI_MODEL=gemini-3.8-flash`.
+
+The production image already defaults `ALLOW_SIGNUP=false`,
+`SESSION_COOKIE_SECURE=true`, `AI_BACKEND=gemini`, and
+`CLIPSUM_STORAGE_DIR=/app/data`. Setting them explicitly in Railway is still
+recommended for clarity.
 
 ### Railway notes
 
 - The Dockerfile is the authoritative build definition. `packages.txt` is not
   used by the Docker build; FFmpeg is installed in the image.
+- The image creates `/app/data/{uploads,transcripts,outputs,huggingface}`.
+  Accounts live at `/app/data/users.json`.
 - `railway.json` supplies the healthcheck/restart policy where Railway still
   reads config-as-code. If your new service does not pick it up, set the
   healthcheck path to `/health` in the Railway service settings.
-- The volume keeps `users.json`, uploads, transcripts, and exports across
-  redeploys. Without a volume they are lost when the service restarts.
+- The volume keeps `users.json`, uploads, transcripts, exports, and the Whisper
+  cache across redeploys. Without a volume they are lost when the service
+  restarts.
 - Job history itself is in memory. A restart clears the job list, but exported
   files on the volume remain.
-- The first audio transcription downloads the Whisper model. For a smaller
-  redeploy penalty, set `HF_HOME=/app/data/huggingface` so the model is cached
-  on the volume.
+- The first audio transcription downloads the Whisper model into
+  `/app/data/huggingface`. Subsequent runs reuse the cached model.
 - A 500 MB upload plus extracted WAV audio can exceed small Railway volume
   limits. Use short test videos first, or size the volume for your workload.
 - YouTube may block datacenter IPs. If downloads fail on Railway, supply
@@ -178,7 +199,8 @@ progress. The app limits videos to 25,000 seconds and uploads to 500 MB.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `AI_BACKEND` | `ollama` locally, `gemini` on Railway | Initial backend: `ollama` or `gemini` |
+| `CLIPSUM_PRODUCTION` | unset locally, `1` in the Docker image | Enables production safety defaults |
+| `AI_BACKEND` | `ollama` locally, `gemini` in production | Initial backend: `ollama` or `gemini` |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server URL |
 | `OLLAMA_MODEL` | `llama3.1` | Local model name |
 | `GEMINI_API_KEY` | empty | Gemini API key; required for Gemini |
@@ -186,14 +208,15 @@ progress. The app limits videos to 25,000 seconds and uploads to 500 MB.
 | `WHISPER_MODEL_SIZE` | `tiny` | faster-whisper model size |
 | `WHISPER_DEVICE` | `cpu` | Whisper device, such as `cpu` or `cuda` |
 | `WHISPER_COMPUTE_TYPE` | `int8` | Whisper compute type |
+| `HF_HOME` | unset locally, `/app/data/huggingface` in production | Whisper/Hugging Face cache |
 | `FFMPEG_LOCATION` | empty | Optional folder containing `ffmpeg` and `ffprobe` |
-| `CLIPSUM_STORAGE_DIR` | project folder locally, `/app/data` on Railway | Upload/transcript/export storage root |
+| `CLIPSUM_STORAGE_DIR` | project folder locally, `/app/data` in production | Upload/transcript/export storage root |
 | `LOGIN_USERNAME` | `admin` | First account username |
-| `LOGIN_PASSWORD` | `clipsum` locally; required on Railway | First account password |
+| `LOGIN_PASSWORD` | `clipsum` locally; required in production | First account password |
 | `SESSION_SECRET` | random per start | Session-cookie signing secret |
 | `SESSION_TTL_HOURS` | `12` | Session lifetime |
-| `ALLOW_SIGNUP` | `true` locally, `false` on Railway | Public account creation |
-| `SESSION_COOKIE_SECURE` | `false` locally, `true` on Railway | TLS-only session cookie |
+| `ALLOW_SIGNUP` | `true` locally, `false` in production | Public account creation |
+| `SESSION_COOKIE_SECURE` | `false` locally, `true` in production | TLS-only session cookie |
 | `YOUTUBE_COOKIES_FILE` | empty | Optional path to a YouTube cookies file |
 
 YouTube cookie contents can also be supplied as `YOUTUBE_COOKIES_CONTENT`.

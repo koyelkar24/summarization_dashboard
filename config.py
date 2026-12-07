@@ -11,8 +11,9 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# Railway injects several RAILWAY_* variables. Use them to pick production-safe
-# defaults while keeping local development unchanged.
+# Railway injects several RAILWAY_* variables. The production Docker image also
+# sets CLIPSUM_PRODUCTION=1, so the safety defaults do not depend on Railway
+# injecting every RAILWAY_* variable.
 ON_RAILWAY = any(
     os.getenv(name)
     for name in (
@@ -23,12 +24,14 @@ ON_RAILWAY = any(
         "RAILWAY_DEPLOYMENT_ID",
     )
 )
+IS_PRODUCTION = ON_RAILWAY or (
+    os.getenv("CLIPSUM_PRODUCTION", "").strip().lower() in {"1", "true", "yes", "on"}
+)
 
 # --- Folders -----------------------------------------------------------
-# On Railway, point this at the mounted volume (recommended: /app/data) so
-# uploads, transcripts, and exports survive redeploys. Locally it defaults to
-# the project folder, preserving the existing behaviour.
-_DEFAULT_STORAGE = "/app/data" if ON_RAILWAY else str(BASE_DIR)
+# Production uses the Railway volume at /app/data for every persistent file.
+# Locally the project folder remains the default.
+_DEFAULT_STORAGE = "/app/data" if IS_PRODUCTION else str(BASE_DIR)
 STORAGE_ROOT = Path(
     os.getenv("CLIPSUM_STORAGE_DIR", "").strip() or _DEFAULT_STORAGE
 ).expanduser()
@@ -40,11 +43,22 @@ TRANSCRIPT_FOLDER = STORAGE_ROOT / "transcripts"
 for folder in (UPLOAD_FOLDER, OUTPUT_FOLDER, TRANSCRIPT_FOLDER):
     folder.mkdir(parents=True, exist_ok=True)
 
+# Keep downloaded Whisper/Hugging Face models on the same persistent volume.
+# The Docker image and Railway variables set this explicitly; this fallback
+# makes direct Uvicorn/Railway runs behave consistently.
+_DEFAULT_HF_HOME = str(STORAGE_ROOT / "huggingface") if IS_PRODUCTION else ""
+_hf_home = os.getenv("HF_HOME", "").strip() or _DEFAULT_HF_HOME
+if _hf_home:
+    hf_home_path = Path(_hf_home).expanduser()
+    hf_home_path.mkdir(parents=True, exist_ok=True)
+    os.environ["HF_HOME"] = str(hf_home_path)
+HF_HOME = _hf_home
+
 # --- AI backend switch ---------------------------------------------------
 # "ollama" -> free/local, needs `ollama serve` running
 # "gemini" -> needs GEMINI_API_KEY
 # Railway has no local Ollama, so Gemini is the sensible production default.
-_DEFAULT_AI_BACKEND = "gemini" if ON_RAILWAY else "ollama"
+_DEFAULT_AI_BACKEND = "gemini" if IS_PRODUCTION else "ollama"
 AI_BACKEND = (
     os.getenv("AI_BACKEND", "").strip().lower() or _DEFAULT_AI_BACKEND
 )
@@ -85,15 +99,15 @@ SUMMARY_MODES = {
 # accidentally go live with admin/clipsum.
 LOGIN_USERNAME = os.getenv("LOGIN_USERNAME", "admin").strip() or "admin"
 _configured_login_password = os.getenv("LOGIN_PASSWORD", "").strip()
-if ON_RAILWAY:
+if IS_PRODUCTION:
     if not _configured_login_password:
         raise RuntimeError(
-            "Set LOGIN_PASSWORD in the Railway service variables before deploying."
+            "Set LOGIN_PASSWORD in the Railway/production service variables before deploying."
         )
     if _configured_login_password == "clipsum":
         raise RuntimeError(
             "LOGIN_PASSWORD is still the local default. Set a strong password "
-            "in the Railway service variables before deploying."
+            "in the Railway/production service variables before deploying."
         )
 LOGIN_PASSWORD = _configured_login_password or "clipsum"
 
@@ -103,15 +117,15 @@ SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip() or secrets.token_hex(32
 SESSION_TTL_HOURS = int(os.getenv("SESSION_TTL_HOURS", "12"))
 
 # Public signup is convenient locally but dangerous on a public deployment.
-# It is on by default locally and off by default on Railway.
+# It is on by default locally and off by default in production.
 _FALSE_VALUES = {"0", "false", "no", "off"}
-_ALLOW_SIGNUP_DEFAULT = "false" if ON_RAILWAY else "true"
+_ALLOW_SIGNUP_DEFAULT = "false" if IS_PRODUCTION else "true"
 ALLOW_SIGNUP = (
     os.getenv("ALLOW_SIGNUP", "").strip() or _ALLOW_SIGNUP_DEFAULT
 ).lower() not in _FALSE_VALUES
 
-# Railway terminates TLS, so the session cookie must be Secure there.
-_SECURE_COOKIE_DEFAULT = "true" if ON_RAILWAY else "false"
+# Railway terminates TLS, so the session cookie must be Secure in production.
+_SECURE_COOKIE_DEFAULT = "true" if IS_PRODUCTION else "false"
 SESSION_COOKIE_SECURE = (
     os.getenv("SESSION_COOKIE_SECURE", "").strip() or _SECURE_COOKIE_DEFAULT
 ).lower() not in _FALSE_VALUES

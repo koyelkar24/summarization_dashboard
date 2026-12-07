@@ -4,6 +4,9 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
+    CLIPSUM_PRODUCTION=1 \
+    CLIPSUM_STORAGE_DIR=/app/data \
+    HF_HOME=/app/data/huggingface \
     PORT=8000
 
 WORKDIR /app
@@ -22,10 +25,15 @@ RUN python -m pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# The app writes accounts and generated media beneath this folder. On Railway,
-# mount the persistent volume here and set CLIPSUM_STORAGE_DIR=/app/data
-# (the app's default on Railway).
-RUN mkdir -p /app/data
+# All persistent state lives under /app/data:
+#   users.json, uploads/, transcripts/, outputs/, huggingface/
+# Mount the Railway volume at /app/data. The volume overlays these build-time
+# directories, and the app recreates the storage folders on startup.
+RUN mkdir -p \
+    /app/data/uploads \
+    /app/data/transcripts \
+    /app/data/outputs \
+    /app/data/huggingface
 
 EXPOSE 8000
 

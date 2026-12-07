@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Optional
 
 BASE_DIR = Path(__file__).resolve().parent
+# The production image runs from /app, so this resolves to /app/data/users.json,
+# which is the Railway volume mount and sits alongside the generated media.
 DATA_DIR = BASE_DIR / "data"
 USERS_FILE = DATA_DIR / "users.json"
 
