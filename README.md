@@ -174,6 +174,9 @@ recommended for clarity.
   files on the volume remain.
 - The first audio transcription downloads the Whisper model into
   `/app/data/huggingface`. Subsequent runs reuse the cached model.
+- The image uses `logging.json`: normal Uvicorn startup and access lines go to
+  stdout (Railway `info`), while warnings and errors stay on stderr (Railway
+  `error`). This keeps normal startup messages from looking like failures.
 - A 500 MB upload plus extracted WAV audio can exceed small Railway volume
   limits. Use short test videos first, or size the volume for your workload.
 - YouTube may block datacenter IPs. If downloads fail on Railway, supply

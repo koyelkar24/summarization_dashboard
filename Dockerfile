@@ -37,4 +37,6 @@ RUN mkdir -p \
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "exec uvicorn app:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# logging.json keeps normal startup/access lines on stdout (Railway "info")
+# while warnings and errors still go to stderr (Railway "error").
+CMD ["sh", "-c", "exec python -m uvicorn app:app --host 0.0.0.0 --port ${PORT:-8000} --log-config /app/logging.json"]
