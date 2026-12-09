@@ -1,16 +1,30 @@
 """
 Handles pulling YouTube metadata, transcripts (via API), and raw audio (via yt-dlp + Cookies).
 """
+import base64
+import binascii
 import re
 import tempfile
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
 import requests
 import yt_dlp
+from yt_dlp.cookies import YoutubeDLCookieJar
 from youtube_transcript_api import YouTubeTranscriptApi
 
-from config import UPLOAD_FOLDER, FFMPEG_LOCATION, YOUTUBE_COOKIES_CONTENT, YOUTUBE_COOKIES_FILE
+from config import (
+    FFMPEG_LOCATION,
+    UPLOAD_FOLDER,
+    YOUTUBE_COOKIES_BASE64,
+    YOUTUBE_COOKIES_CONFIGURED,
+    YOUTUBE_COOKIES_CONTENT,
+    YOUTUBE_COOKIES_FILE,
+    YOUTUBE_PLAYER_CLIENTS,
+    YOUTUBE_PROXY,
+)
 
 class DownloadError(Exception): pass
 class TranscriptUnavailableError(DownloadError): pass
@@ -62,25 +76,30 @@ def fetch_youtube_transcript(url: str, progress_cb=None) -> dict:
     metadata = fetch_youtube_metadata(url)
 
     try:
-        ytt_api = YouTubeTranscriptApi()
-        transcript_list = ytt_api.list(video_id)
+        with _youtube_cookie_file() as cookie_path:
+            ytt_api = YouTubeTranscriptApi(http_client=_youtube_session(cookie_path))
+            transcript_list = ytt_api.list(video_id)
 
-        # Prefer an actual English track over grabbing whatever's first and
-        # maybe needing translation (translation stacks quality loss on
-        # top of speech-recognition errors for auto-generated captions).
-        try:
-            transcript = transcript_list.find_transcript(['en', 'en-US', 'en-GB'])
-        except Exception:
-            transcript = next(iter(transcript_list))
-            if transcript.is_translatable:
-                try:
-                    transcript = transcript.translate('en')
-                except Exception:
-                    pass  # proceed with the original-language transcript
+            # Prefer an actual English track over grabbing whatever's first and
+            # maybe needing translation (translation stacks quality loss on
+            # top of speech-recognition errors for auto-generated captions).
+            try:
+                transcript = transcript_list.find_transcript(['en', 'en-US', 'en-GB'])
+            except Exception:
+                transcript = next(iter(transcript_list))
+                if transcript.is_translatable:
+                    try:
+                        transcript = transcript.translate('en')
+                    except Exception:
+                        pass  # proceed with the original-language transcript
 
-        fetched = transcript.fetch()  # FetchedTranscript: iterable of FetchedTranscriptSnippet
-        is_generated = transcript.is_generated
-        lang = transcript.language_code
+            fetched = transcript.fetch()  # FetchedTranscript: iterable of FetchedTranscriptSnippet
+            is_generated = transcript.is_generated
+            lang = transcript.language_code
+    except DownloadError:
+        # Cookie configuration errors are actionable; don't hide them behind
+        # the generic "captions unavailable" fallback.
+        raise
     except Exception as e:
         # Preserve the REAL reason (rate limit, IP block, genuinely no
         # captions, etc.) instead of a generic message that hides it —
@@ -111,24 +130,133 @@ def fetch_youtube_transcript(url: str, progress_cb=None) -> dict:
         "caption_language": lang, "caption_auto_generated": is_generated,
     }
 
-def _cookiefile_path():
-    """Returns a cookie file path configured through secrets or the environment."""
-    if YOUTUBE_COOKIES_CONTENT:
+def _looks_like_netscape_cookies(text: str) -> bool:
+    """Netscape cookie lines have seven tab-separated fields."""
+    for line in text.splitlines():
+        if line.startswith("#") and not line.startswith("#HttpOnly_"):
+            continue
+        if line.strip() and line.count("\t") >= 6:
+            return True
+    return False
+
+
+def _cookie_text() -> str | None:
+    """Decode cookie content from either a raw or base64 environment value."""
+    if YOUTUBE_COOKIES_BASE64:
+        compact = "".join(YOUTUBE_COOKIES_BASE64.split())
+        try:
+            raw = base64.b64decode(compact, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise DownloadError(
+                "YOUTUBE_COOKIES_BASE64 is not valid base64. "
+                "Encode cookies.txt as a single base64 string and try again."
+            ) from exc
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise DownloadError(
+                "YOUTUBE_COOKIES_BASE64 did not decode to UTF-8 cookie text."
+            ) from exc
+    elif YOUTUBE_COOKIES_CONTENT:
+        text = YOUTUBE_COOKIES_CONTENT
+    else:
+        return None
+
+    text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    # Railway's raw editor sometimes stores literal "\n" sequences.
+    if "\n" not in text and "\\n" in text:
+        text = text.replace("\\n", "\n")
+    if not text:
+        return None
+    if not _looks_like_netscape_cookies(text):
+        raise DownloadError(
+            "YouTube cookie data is not in Netscape cookies.txt format. "
+            "Export cookies from a signed-in YouTube browser session with a "
+            "'Get cookies.txt' extension, then set the contents again."
+        )
+    return text + "\n"
+
+
+def _cookiefile_path() -> tuple[str | None, bool]:
+    """Return (cookie path, is_temporary) for yt-dlp and transcript requests."""
+    text = _cookie_text()
+    if text:
         handle = tempfile.NamedTemporaryFile(
             mode="w", encoding="utf-8", suffix="_clipsum_yt_cookies.txt", delete=False
         )
         with handle:
-            handle.write(YOUTUBE_COOKIES_CONTENT)
-        return handle.name
+            handle.write(text)
+        return handle.name, True
+
     if YOUTUBE_COOKIES_FILE:
         path = Path(YOUTUBE_COOKIES_FILE).expanduser()
         if path.is_file():
-            return str(path)
+            return str(path), False
         raise DownloadError(f"YouTube cookies file not found: {path}")
-    return None
+
+    return None, False
+
+
+@contextmanager
+def _youtube_cookie_file():
+    path, temporary = _cookiefile_path()
+    try:
+        yield path
+    finally:
+        if temporary and path:
+            Path(path).unlink(missing_ok=True)
+
+
+def _youtube_session(cookie_path: str | None) -> requests.Session:
+    """Build a requests session so caption requests use the same cookies/proxy."""
+    session = requests.Session()
+    if cookie_path:
+        try:
+            jar = YoutubeDLCookieJar(cookie_path)
+            jar.load()
+            for cookie in jar:
+                session.cookies.set_cookie(cookie)
+        except Exception as exc:
+            raise DownloadError(f"Could not read YouTube cookies: {exc}") from exc
+    if YOUTUBE_PROXY:
+        session.proxies.update({"http": YOUTUBE_PROXY, "https": YOUTUBE_PROXY})
+    return session
+
+
+def _youtube_error_message(exc: Exception) -> str:
+    """Turn YouTube's generic bot-check error into deployment instructions."""
+    raw = str(exc).strip() or exc.__class__.__name__
+    lowered = raw.lower()
+    blocked = any(
+        marker in lowered
+        for marker in (
+            "sign in to confirm",
+            "not a bot",
+            "login required",
+            "use --cookies",
+        )
+    )
+    if not blocked:
+        return raw
+
+    if YOUTUBE_COOKIES_CONFIGURED:
+        return (
+            "YouTube rejected this server even with cookies configured. "
+            "The cookies may be expired, or this Railway IP may be blocked. "
+            "Re-export fresh cookies from a signed-in private browser session, "
+            "update YOUTUBE_COOKIES_BASE64 or YOUTUBE_COOKIES_FILE, and "
+            "redeploy. If it still fails, set YOUTUBE_PROXY to a "
+            "residential/HTTP proxy."
+        )
+    return (
+        "YouTube is blocking this server's IP with a bot check. "
+        "Add fresh YouTube cookies to Railway as YOUTUBE_COOKIES_BASE64, "
+        "then redeploy. If the Railway IP is still blocked, set YOUTUBE_PROXY. "
+        "See README: YouTube authentication."
+    )
 
 def download_youtube_video(url: str, progress_cb=None) -> dict:
-    """Downloads audio using yt-dlp + browser cookies to bypass 403 blocks."""
+    """Download the audio track, using cookies and proxy settings when configured."""
     job_id = uuid.uuid4().hex[:10]
     out_template = str(UPLOAD_FOLDER / f"{job_id}.%(ext)s")
 
@@ -141,31 +269,45 @@ def download_youtube_video(url: str, progress_cb=None) -> dict:
         elif d["status"] == "finished":
             progress_cb(100, "Download complete")
 
-    ydl_opts = {
-        "format": "ba/best", 
-        "outtmpl": out_template,
-        "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
-        "progress_hooks": [_hook],
-        "extractor_args": {"youtube": {"player_client": ["ios", "android", "mweb"]}}
-    }
+    with _youtube_cookie_file() as cookie_path:
+        ydl_opts = {
+            "format": "bestaudio/best",
+            "outtmpl": out_template,
+            "noplaylist": True,
+            "quiet": True,
+            "no_warnings": True,
+            "noprogress": True,
+            "progress_hooks": [_hook],
+            "retries": 3,
+            "fragment_retries": 3,
+            "socket_timeout": 30,
+            "sleep_interval_requests": 1,
+        }
 
-    if FFMPEG_LOCATION: ydl_opts["ffmpeg_location"] = FFMPEG_LOCATION
-    
-    # Inject Cookies!
-    cookie_path = _cookiefile_path()
-    if cookie_path: ydl_opts["cookiefile"] = cookie_path
+        if FFMPEG_LOCATION:
+            ydl_opts["ffmpeg_location"] = FFMPEG_LOCATION
+        if cookie_path:
+            ydl_opts["cookiefile"] = cookie_path
+        if YOUTUBE_PROXY:
+            ydl_opts["proxy"] = YOUTUBE_PROXY
+        if YOUTUBE_PLAYER_CLIENTS:
+            ydl_opts["extractor_args"] = {
+                "youtube": {"player_client": YOUTUBE_PLAYER_CLIENTS}
+            }
 
-    try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-            final_path = Path(ydl.prepare_filename(info))
-    except Exception as e:
-        raise DownloadError(f"YouTube download failed: {e}") from e
-    finally:
-        if cookie_path and YOUTUBE_COOKIES_CONTENT:
-            Path(cookie_path).unlink(missing_ok=True)
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                final_path = Path(ydl.prepare_filename(info))
+        except Exception as e:
+            raise DownloadError(
+                f"YouTube download failed: {_youtube_error_message(e)}"
+            ) from e
+
+    if not final_path.is_file():
+        candidates = sorted(UPLOAD_FOLDER.glob(f"{job_id}.*"))
+        if candidates:
+            final_path = candidates[0]
 
     return {
         "job_id": job_id, "file_path": str(final_path), "title": info.get("title", "Untitled video"),

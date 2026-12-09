@@ -131,6 +131,7 @@ Mount **one persistent volume at `/app/data`**. Do not mount it at `/data`.
 | `transcripts/` | Extracted WAV audio |
 | `outputs/` | PDF and TXT exports |
 | `huggingface/` | Whisper model cache (`HF_HOME`) |
+| `youtube_cookies.txt` | Optional mounted YouTube cookies file |
 
 The image sets `CLIPSUM_PRODUCTION=1`, `CLIPSUM_STORAGE_DIR=/app/data`, and
 `HF_HOME=/app/data/huggingface`, and creates all of those directories. The app
@@ -158,6 +159,64 @@ The production image already defaults `ALLOW_SIGNUP=false`,
 `CLIPSUM_STORAGE_DIR=/app/data`. Setting them explicitly in Railway is still
 recommended for clarity.
 
+### YouTube authentication
+
+Railway runs on datacenter IPs, which YouTube often challenges with:
+
+```text
+Sign in to confirm you're not a bot
+```
+
+Fix this with cookies from a signed-in YouTube browser session:
+
+1. Use a dedicated Google/YouTube account for the deployment.
+2. Open a private/incognito window, sign in to YouTube, and confirm the target
+   video plays.
+3. Export a Netscape-format `cookies.txt` for YouTube using a “Get cookies.txt”
+   browser extension. The official yt-dlp guide is at
+   <https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies>.
+4. Convert the file to one base64 line:
+
+   PowerShell:
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("cookies.txt"))
+   ```
+
+   Python:
+
+   ```bash
+   python -c "import base64,pathlib; print(base64.b64encode(pathlib.Path('cookies.txt').read_bytes()).decode())"
+   ```
+
+5. Add this Railway variable and redeploy:
+
+   ```env
+   YOUTUBE_COOKIES_BASE64=<the one-line base64 output>
+   ```
+
+Cookies are passed to both the caption lookup and the yt-dlp audio download.
+Check `/health` after redeploying:
+
+```json
+{"status":"ok","gemini_configured":true,"youtube_cookies_configured":true}
+```
+
+Cookie notes:
+
+- `YOUTUBE_COOKIES_CONTENT` accepts raw `cookies.txt` contents, but base64 is
+  safer for Railway's variable editor.
+- `YOUTUBE_COOKIES_FILE` can point to a mounted file such as
+  `/app/data/youtube_cookies.txt`.
+- Cookies expire or can be rotated by YouTube. Re-export a fresh file from a
+  private session if downloads start failing again.
+- If fresh cookies still fail, Railway's IP may be blocked. Set
+  `YOUTUBE_PROXY` to an HTTP/SOCKS proxy URL, for example
+  `http://user:password@proxy-host:port`.
+- `YOUTUBE_PLAYER_CLIENTS` is an advanced optional override. Leave it empty so
+  yt-dlp chooses the current working clients.
+- Never commit `cookies.txt` or put cookie contents in the Docker image.
+
 ### Railway notes
 
 - The Dockerfile is the authoritative build definition. `packages.txt` is not
@@ -179,9 +238,9 @@ recommended for clarity.
   `error`). This keeps normal startup messages from looking like failures.
 - A 500 MB upload plus extracted WAV audio can exceed small Railway volume
   limits. Use short test videos first, or size the volume for your workload.
-- YouTube may block datacenter IPs. If downloads fail on Railway, supply
-  `YOUTUBE_COOKIES_CONTENT` (or a mounted cookies file via
-  `YOUTUBE_COOKIES_FILE`).
+- YouTube may block datacenter IPs. Set `YOUTUBE_COOKIES_BASE64` as described
+  in **YouTube authentication**, and use `YOUTUBE_PROXY` if the Railway IP
+  remains blocked.
 - Do not scale to multiple replicas without replacing the in-memory job store
   and JSON account store with shared services.
 
@@ -220,10 +279,14 @@ progress. The app limits videos to 25,000 seconds and uploads to 500 MB.
 | `SESSION_TTL_HOURS` | `12` | Session lifetime |
 | `ALLOW_SIGNUP` | `true` locally, `false` in production | Public account creation |
 | `SESSION_COOKIE_SECURE` | `false` locally, `true` in production | TLS-only session cookie |
-| `YOUTUBE_COOKIES_FILE` | empty | Optional path to a YouTube cookies file |
+| `YOUTUBE_COOKIES_BASE64` | empty | One-line base64-encoded `cookies.txt`; recommended on Railway |
+| `YOUTUBE_COOKIES_CONTENT` | empty | Raw `cookies.txt` contents; multiline alternative |
+| `YOUTUBE_COOKIES_FILE` | empty | Path to a mounted Netscape cookies file |
+| `YOUTUBE_PROXY` | empty | Optional HTTP/SOCKS proxy for YouTube requests |
+| `YOUTUBE_PLAYER_CLIENTS` | empty | Optional yt-dlp player-client override |
 
-YouTube cookie contents can also be supplied as `YOUTUBE_COOKIES_CONTENT`.
-Keep API keys and cookie data out of source control.
+Cookies are used for both caption requests and audio downloads. Keep API keys
+and cookie data out of source control.
 
 ## API overview
 

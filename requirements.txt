@@ -1,10 +1,11 @@
 fastapi==0.165.0
 uvicorn[standard]==0.54.0
 python-multipart==0.0.32
-yt-dlp[default]==2026.10.26
+yt-dlp[default]==2026.12.6
 requests==2.34.2
+PySocks==1.7.1
 python-dotenv==1.2.4
 google-genai==2.33.0
 faster-whisper==1.2.1
 reportlab==5.1.0
-youtube-transcript-api==1.2.4
+youtube-transcript-api==1.2.6

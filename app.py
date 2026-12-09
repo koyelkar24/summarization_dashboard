@@ -32,6 +32,7 @@ from config import (
     DEFAULT_SUMMARY_MODE,
     GEMINI_API_KEY,
     GEMINI_MODEL,
+    IS_PRODUCTION,
     LOGIN_PASSWORD,
     LOGIN_USERNAME,
     MAX_CONTENT_LENGTH,
@@ -43,6 +44,7 @@ from config import (
     SUMMARY_MODES,
     TRANSCRIPT_FOLDER,
     UPLOAD_FOLDER,
+    YOUTUBE_COOKIES_CONFIGURED,
 )
 from services import chat_service, downloader, exporter, study_service
 from services.jobs import JobManager
@@ -88,6 +90,12 @@ try:
     accounts.seed_default_account(LOGIN_USERNAME, LOGIN_PASSWORD)
 except OSError as exc:  # read-only folder — the store will be created on signup
     print(f"Could not prepare the local account store: {exc}")
+
+if IS_PRODUCTION and not YOUTUBE_COOKIES_CONFIGURED:
+    print(
+        "YouTube cookies are not configured. Railway datacenter IPs may be "
+        "blocked by YouTube; set YOUTUBE_COOKIES_BASE64 and redeploy."
+    )
 
 
 def _sign(value: str) -> str:
@@ -344,6 +352,7 @@ def get_config(request: Request) -> dict:
         "gemini_configured": bool(GEMINI_API_KEY),
         "gemini_model": GEMINI_MODEL,
         "ollama_model": OLLAMA_MODEL,
+        "youtube_cookies_configured": YOUTUBE_COOKIES_CONFIGURED,
         "signup_enabled": ALLOW_SIGNUP,
     }
 
@@ -351,7 +360,11 @@ def get_config(request: Request) -> dict:
 @app.get("/api/health")
 @app.get("/health", include_in_schema=False)
 def health() -> dict:
-    return {"status": "ok", "gemini_configured": bool(GEMINI_API_KEY)}
+    return {
+        "status": "ok",
+        "gemini_configured": bool(GEMINI_API_KEY),
+        "youtube_cookies_configured": YOUTUBE_COOKIES_CONFIGURED,
+    }
 
 
 # =============================================================================
